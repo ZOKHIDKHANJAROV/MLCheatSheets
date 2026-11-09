@@ -24,6 +24,18 @@ PROJECTS = ROOT / "projects"
 METRIC_NAMES = {"roc_auc": "ROC-AUC", "accuracy": "Accuracy", "mae": "MAE", "cost": "Средняя стоимость ошибок"}
 
 
+def norm_answer(value):
+    """Нормализация текстовых ответов: пробелы по краям, числа — как числа (312.5 == 312.50 == '312.5')."""
+    if value is None or (isinstance(value, float) and np.isnan(value)):
+        return value
+    text = str(value).strip()
+    try:
+        x = round(float(text), 2)
+    except ValueError:
+        return text
+    return str(int(x)) if x == int(x) else f"{x:.2f}"
+
+
 def score(cfg, y_true, y_pred):
     from sklearn.metrics import accuracy_score, mean_absolute_error, roc_auc_score
     kind = cfg["metric"]
@@ -54,14 +66,18 @@ def level(cfg, value):
 def evaluate(folder, predictions):
     """Возвращает (значение метрики, список проблем) — используется и в check_project.py."""
     cfg = json.loads((folder / "project.json").read_text(encoding="utf-8"))
-    answer = pd.read_csv(folder / "answer.csv")
-    pred = pd.read_csv(predictions)
+    text = cfg.get("answer_type") == "text"        # ответы-строки (агенты): читаем как текст и нормализуем
+    answer = pd.read_csv(folder / "answer.csv", dtype={cfg["target"]: str} if text else None, keep_default_na=not text)
+    pred = pd.read_csv(predictions, dtype={cfg["prediction"]: str} if text else None, keep_default_na=not text)
     problems = []
     for col in (cfg["id"], cfg["prediction"]):
         if col not in pred.columns:
             problems.append(f"нет колонки «{col}» (есть: {list(pred.columns)})")
     if problems:
         return None, problems
+    if text:
+        answer[cfg["target"]] = answer[cfg["target"]].map(norm_answer)
+        pred[cfg["prediction"]] = pred[cfg["prediction"]].map(norm_answer)
     merged = answer.merge(pred[[cfg["id"], cfg["prediction"]]], on=cfg["id"], how="left", suffixes=("", "_pred"))
     pred_col = cfg["prediction"] + "_pred" if cfg["prediction"] == cfg["target"] else cfg["prediction"]
     missing = merged[pred_col].isna().sum()

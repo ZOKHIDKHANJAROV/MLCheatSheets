@@ -273,28 +273,28 @@ w = np.array([0.5, -0.2, 0.1])  # веса
 b = 0.1  # bias
 
 # Линейная комбинация
-z = np.dot(x, w) + b  # z = 1.2
+z = np.dot(x, w) + b  # z = 0.5
 
 # Активация (sigmoid)
-a = 1 / (1 + np.exp(-z))  # a ≈ 0.77
+a = 1 / (1 + np.exp(-z))  # a ≈ 0.622
 
 # Функция потерь (MSE)
 y_true = 1.0
-loss = (a - y_true)**2  # loss ≈ 0.053
+loss = (a - y_true)**2  # loss ≈ 0.143
 
 # Backward pass
 # Градиент loss по a
-dL_da = 2 * (a - y_true)  # ≈ -0.46
+dL_da = 2 * (a - y_true)  # ≈ -0.755
 
 # Градиент a по z (производная sigmoid)
-da_dz = a * (1 - a)  # ≈ 0.177
+da_dz = a * (1 - a)  # ≈ 0.235
 
 # Градиент loss по z (chain rule)
-dL_dz = dL_da * da_dz  # ≈ -0.081
+dL_dz = dL_da * da_dz  # ≈ -0.177
 
 # Градиенты по весам
-dL_dw = dL_dz * x  # [-0.081, -0.163, -0.244]
-dL_db = dL_dz  # -0.081
+dL_dw = dL_dz * x  # [-0.177, -0.355, -0.532]
+dL_db = dL_dz  # -0.177
 
 # Обновление весов
 learning_rate = 0.1
@@ -377,7 +377,7 @@ b = b - learning_rate * dL_db</code></pre>
       <tr><td><strong>Tanh</strong></td><td>tanh(x)</td><td>1 - tanh²(x)</td></tr>
       <tr><td><strong>ReLU</strong></td><td>max(0, x)</td><td>1 if x>0, else 0</td></tr>
       <tr><td><strong>Leaky ReLU</strong></td><td>max(αx, x)</td><td>1 if x>0, else α</td></tr>
-      <tr><td><strong>Softmax</strong></td><td>eˣⁱ/Σeˣʲ</td><td>σᵢ(1-σⱼ)</td></tr>
+      <tr><td><strong>Softmax</strong></td><td>eˣⁱ/Σeˣʲ</td><td>∂σᵢ/∂zⱼ = σᵢ(δᵢⱼ − σⱼ)</td></tr>
     </table>
     <pre><code>def relu_derivative(z):
     return (z > 0).astype(float)

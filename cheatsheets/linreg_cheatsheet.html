@@ -343,7 +343,7 @@ y_pred_elastic = elastic.predict(X_test)</code></pre>
       <tr><td><strong>MSE</strong></td><td>Σ(y - ŷ)² / n</td><td>Чувствительна к выбросам</td></tr>
       <tr><td><strong>RMSE</strong></td><td>√MSE</td><td>В тех же единицах, что и y</td></tr>
       <tr><td><strong>MAE</strong></td><td>Σ|y - ŷ| / n</td><td>Устойчива к выбросам</td></tr>
-      <tr><td><strong>R²</strong></td><td>1 - (Regression sum of squares) / (Total sum of squares)</td><td>Доля объясненной дисперсии</td></tr>
+      <tr><td><strong>R²</strong></td><td>1 - SS_res / SS_tot (остаточная / полная сумма квадратов); на тесте может быть &lt; 0</td><td>Доля объясненной дисперсии</td></tr>
     </table>
   </div>
 

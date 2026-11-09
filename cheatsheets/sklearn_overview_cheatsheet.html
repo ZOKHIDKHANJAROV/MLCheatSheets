@@ -701,7 +701,7 @@ from sklearn.calibration import calibration_curve
 
 # Калибровка модели
 calibrated = CalibratedClassifierCV(
-    base_estimator=model,
+    estimator=model,
     method='sigmoid',  # 'sigmoid' или 'isotonic'
     cv=5
 )

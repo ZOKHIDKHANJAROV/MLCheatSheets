@@ -2,7 +2,7 @@
 
 > **Практические задания для закрепления теории из [cheatsheets](README.md)**
 
-Всего упражнений: **127**, из них 🐞 «Найди ошибку» — 6. Удобнее всего решать их в портале (`python start.py` → вкладка «Практика»): там подсказки открываются по одной, решённое упражнение отмечается само, после решения открывается разбор, а через 2 недели упражнение возвращается на повтор.
+Всего упражнений: **125**, из них 🐞 «Найди ошибку» — 6. Удобнее всего решать их в портале (`python start.py` → вкладка «Практика»): там подсказки открываются по одной, решённое упражнение отмечается само, после решения открывается разбор, а через 2 недели упражнение возвращается на повтор.
 
 ## 🎯 Как устроено упражнение
 
@@ -238,6 +238,14 @@ python tools/check_exercise.py --list                  # все упражнен
 
 - **Оценка агента: несмещённые pass@k и pass^k по таблице попыток** — [условие](exercises/agent_evaluation/task.md) · [папка](exercises/agent_evaluation/) · теория: [Оценка агентов](cheatsheets/agent_evaluation_cheatsheet.html)
 - **Безопасность агента: политика вызовов инструментов и «смертельная триада»** — [условие](exercises/agent_safety/task.md) · [папка](exercises/agent_safety/) · теория: [Безопасность агентов](cheatsheets/agent_safety_cheatsheet.html)
+
+**Этап 5: Дообучение и инференс LLM**
+
+- **LoRA: число обучаемых параметров и проверка слияния адаптера** — [условие](exercises/lora_peft/task.md) · [папка](exercises/lora_peft/) · теория: [LoRA и PEFT: дообучение LLM](cheatsheets/lora_peft_cheatsheet.html)
+- **DPO: потеря, точность предпочтений и KL по таблице логвероятностей** — [условие](exercises/rlhf_dpo/task.md) · [папка](exercises/rlhf_dpo/) · теория: [RLHF и DPO: выравнивание LLM](cheatsheets/rlhf_dpo_cheatsheet.html)
+- **Структурированный вывод: валидатор JSON по схеме и маска допустимых токенов** — [условие](exercises/structured_output/task.md) · [папка](exercises/structured_output/) · теория: [Структурированный вывод LLM](cheatsheets/structured_output_cheatsheet.html)
+- **Квантизация LLM: int8 по тензору и по каналу** — [условие](exercises/llm_quantization/task.md) · [папка](exercises/llm_quantization/) · теория: [Квантизация LLM](cheatsheets/llm_quantization_cheatsheet.html)
+- **Инференс LLM: размер KV-кэша и число одновременных запросов** — [условие](exercises/llm_inference_kv_cache/task.md) · [папка](exercises/llm_inference_kv_cache/) · теория: [Инференс LLM и KV-кэш](cheatsheets/llm_inference_kv_cache_cheatsheet.html)
 
 ## Требования
 

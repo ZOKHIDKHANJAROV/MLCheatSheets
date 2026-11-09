@@ -221,7 +221,7 @@ X_train, X_test, y_train, y_test = train_test_split(
 
 # Создание модели
 ada = AdaBoostClassifier(
-    base_estimator=DecisionTreeClassifier(max_depth=1),
+    estimator=DecisionTreeClassifier(max_depth=1),
     n_estimators=50,
     learning_rate=1.0,
     random_state=42
@@ -265,7 +265,7 @@ print(f"Accuracy: {accuracy:.3f}")</code></pre>
       <tr><th>Параметр</th><th>Описание</th><th>Рекомендации</th></tr>
       <tr><td><code>n_estimators</code></td><td>Число слабых классификаторов</td><td>50-500</td></tr>
       <tr><td><code>learning_rate</code></td><td>Вес каждого классификатора</td><td>0.1-1.0</td></tr>
-      <tr><td><code>base_estimator</code></td><td>Базовый классификатор</td><td>DecisionTreeClassifier(max_depth=1)</td></tr>
+      <tr><td><code>estimator</code></td><td>Базовый классификатор</td><td>DecisionTreeClassifier(max_depth=1)</td></tr>
       <tr><td><code>algorithm</code></td><td>'SAMME' или 'SAMME.R'</td><td>'SAMME.R' (для вероятностей)</td></tr>
       <tr><td><code>random_state</code></td><td>Seed для воспроизводимости</td><td>Любое целое</td></tr>
     </table>
@@ -287,7 +287,7 @@ X_train, X_test, y_train, y_test = train_test_split(
 
 # Модель
 ada_reg = AdaBoostRegressor(
-    base_estimator=DecisionTreeRegressor(max_depth=4),
+    estimator=DecisionTreeRegressor(max_depth=4),
     n_estimators=100,
     learning_rate=1.0,
     loss='linear',  # 'linear', 'square', 'exponential'
@@ -314,12 +314,12 @@ print(f"RMSE: {rmse:.3f}")</code></pre>
 param_grid = {
     'n_estimators': [50, 100, 200],
     'learning_rate': [0.01, 0.1, 0.5, 1.0],
-    'base_estimator__max_depth': [1, 2, 3]
+    'estimator__max_depth': [1, 2, 3]
 }
 
 # Grid Search
 ada = AdaBoostClassifier(
-    base_estimator=DecisionTreeClassifier(),
+    estimator=DecisionTreeClassifier(),
     random_state=42
 )
 
@@ -487,7 +487,7 @@ base_clf = DecisionTreeClassifier(
 )
 
 ada = AdaBoostClassifier(
-    base_estimator=base_clf,
+    estimator=base_clf,
     n_estimators=100,
     random_state=42
 )

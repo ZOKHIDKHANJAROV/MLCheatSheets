@@ -208,7 +208,7 @@ import numpy as np
 
 # Bootstrap aggregating (Bagging)
 bagging = BaggingClassifier(
-    base_estimator=DecisionTreeClassifier(),
+    estimator=DecisionTreeClassifier(),
     n_estimators=10,
     max_samples=0.8,      # 80% данных
     bootstrap=True,        # С возвращением
@@ -218,7 +218,7 @@ bagging = BaggingClassifier(
 
 # Pasting (без возвращения)
 pasting = BaggingClassifier(
-    base_estimator=DecisionTreeClassifier(),
+    estimator=DecisionTreeClassifier(),
     n_estimators=10,
     max_samples=0.8,
     bootstrap=False,       # Без возвращения
@@ -227,7 +227,7 @@ pasting = BaggingClassifier(
 
 # Random patches (данные + признаки)
 patches = BaggingClassifier(
-    base_estimator=DecisionTreeClassifier(),
+    estimator=DecisionTreeClassifier(),
     n_estimators=10,
     max_samples=0.8,
     max_features=0.8,      # 80% признаков

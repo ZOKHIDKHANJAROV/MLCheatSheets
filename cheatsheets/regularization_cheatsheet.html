@@ -437,7 +437,7 @@ model = LogisticRegression(
 )
 
 # Без регуляризации
-model = LogisticRegression(penalty='none')</code></pre>
+model = LogisticRegression(penalty=None)</code></pre>
     
     <blockquote>⚠️ В sklearn параметр C — это обратная регуляризация (C = 1/α)</blockquote>
   </div>
@@ -692,7 +692,7 @@ from sklearn.tree import DecisionTreeClassifier
 
 # Bagging для регуляризации
 bagging = BaggingClassifier(
-    base_estimator=DecisionTreeClassifier(),
+    estimator=DecisionTreeClassifier(),
     n_estimators=100,
     max_samples=0.8,      # доля сэмплов
     max_features=0.8,     # доля признаков

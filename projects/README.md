@@ -9,6 +9,7 @@
 | [digits_recognition](digits_recognition/README.md) | 2 · Deep Learning | рукописные цифры: MLP, регуляризация, бонус — CNN | accuracy |
 | [credit_scoring](credit_scoring/README.md) | 3 · Production | скоринг с ценой ошибок: пайплайн, калибровка, выбор порога | средняя стоимость ошибок |
 | [demand_forecast](demand_forecast/README.md) | 4 · Временные ряды | прогноз продаж на 28 дней: сезонность, акции, валидация по времени | MAE |
+| [agent_builder](agent_builder/README.md) | 5 · ИИ-агенты | агент без LLM: цикл ReAct, инструменты (lookup/filter/aggregate/calc), цепочки вызовов | accuracy (точное совпадение) |
 
 ## Как работать
 

@@ -237,6 +237,14 @@
 2. [Безопасность агентов](cheatsheets/agent_safety_cheatsheet.html)
 3. **Упражнения:** agent_evaluation, agent_safety
 
+#### Этап 5: Дообучение и инференс LLM (2 недели) 🔴
+1. [LoRA и PEFT: дообучение LLM](cheatsheets/lora_peft_cheatsheet.html)
+2. [RLHF и DPO: выравнивание LLM](cheatsheets/rlhf_dpo_cheatsheet.html)
+3. [Структурированный вывод LLM](cheatsheets/structured_output_cheatsheet.html)
+4. [Квантизация LLM](cheatsheets/llm_quantization_cheatsheet.html)
+5. [Инференс LLM и KV-кэш](cheatsheets/llm_inference_kv_cache_cheatsheet.html)
+6. **Упражнения:** lora_peft, rlhf_dpo, structured_output, llm_quantization, llm_inference_kv_cache
+
 ---
 
 ## 📚 Дополнительные ресурсы

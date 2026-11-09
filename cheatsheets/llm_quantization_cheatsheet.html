@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Квантизация LLM — Cheatsheet — 3 колонки</title>
+  <style>
+    @media screen { body { font-family: -apple-system, sans-serif; color: #333; background: #fafcff; padding: 10px;
+        min-width: 900px;
+      } }
+        .container {
+      max-width: 100%;
+    }
+
+    /* Responsive columns: 3 columns on wide screens, fewer on narrow */
+    @media (min-width: 900px) {
+      .container {
+        column-count: 3;
+        column-gap: 20px;
+      }
+    }
+
+    @media (min-width: 600px) and (max-width: 899px) {
+      .container {
+        column-count: 2;
+        column-gap: 20px;
+      }
+    }
+
+    @media (max-width: 599px) {
+      .container {
+        column-count: 1;
+      }
+    }
+    .block { break-inside: avoid; margin-bottom: 1.2em; padding: 12px; background: white; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    h1 { font-size: 1.6em; font-weight: 700; color: #1a5fb4; text-align: center; margin: 0 0 8px; column-span: all; }
+    .subtitle { text-align: center; color: #666; font-size: 0.9em; margin-bottom: 12px; column-span: all; }
+    h2 { font-size: 1.15em; font-weight: 700; color: #1a5fb4; margin: 0 0 8px; padding-bottom: 4px; border-bottom: 1px solid #e0e7ff; }
+    p, ul, ol { font-size: 0.92em; margin: 0.6em 0; }
+    ul, ol { padding-left: 18px; }
+    code { font-family: 'Consolas', monospace; background-color: #f0f4ff; padding: 1px 4px; border-radius: 3px; font-size: 0.88em; }
+    pre { background-color: #f0f4ff; padding: 8px; border-radius: 4px; overflow-x: auto; font-size: 0.84em; margin: 6px 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82em; margin: 6px 0; }
+    th { background-color: #e6f0ff; text-align: left; padding: 4px 6px; font-weight: 600; }
+    td { padding: 4px 6px; border-bottom: 1px solid #f0f4ff; }
+    blockquote { font-style: italic; margin: 8px 0; padding: 6px 10px; background: #f8fbff; border-left: 2px solid #1a5fb4; font-size: 0.88em; }
+
+    @media print {
+      body {
+        background: white;
+        padding: 0;
+      }
+      @page {
+        size: A4 landscape;
+        margin: 10mm;
+      }
+    }
+
+    @media print {
+      .container { column-gap: 12px; }
+      .block { box-shadow: none; }
+      code, pre, table { font-size: 0.78em; }
+      h1 { font-size: 1.4em; }
+      h2 { font-size: 1em; }
+    }
+  </style>
+<!-- mlcs-theme -->
+<link rel="stylesheet" href="../assets/theme.css?v=3">
+<script src="../assets/theme.js?v=3"></script>
+</head>
+<body>
+<div class="container">
+  <h1>🗜 Квантизация LLM</h1>
+  <div class="subtitle">📅 Ноябрь 2026</div>
+
+  <div class="block">
+    <h2>🔷 1. Суть: меньше бит на число</h2>
+
+    <p>Веса LLM обычно хранят в 16-битном формате (fp16 или bf16). <strong>Квантизация</strong> заменяет их целыми числами из 8 или 4 бит плюс масштаб (<strong>scale</strong>), по которому число восстанавливается: x ≈ s · q. Модель занимает в 2–4 раза меньше памяти, а чтение весов с памяти GPU ускоряется — это главное узкое место генерации.</p>
+    <ul>
+      <li><strong>int8:</strong> 256 уровней, 1 байт на вес; качество обычно почти не меняется</li>
+      <li><strong>int4:</strong> 16 уровней, 0.5 байта на вес; нужны группы и аккуратные методы</li>
+      <li>квантизация <strong>с потерями</strong>: каждое число округляется до ближайшего уровня</li>
+    </ul>
+    <p>Главные ручки: схема (симметричная или асимметричная), гранулярность масштаба (тензор, канал, группа), что квантуем (только веса или ещё и активации), когда (после обучения или в процессе).</p>
+
+  </div><!-- mlcs-visual:start --><div class="block mlcs-visual" id="vis-llm_quantization-1"><h2>🖼 Симметричная квантизация int8</h2><figure><svg viewBox="0 0 340 226" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Симметричная квантизация int8"><defs><marker id="lq-s-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs><text x="10" y="14" class="mut" text-anchor="start" style="font-size:10px">float (fp16)</text><line class="ln" x1="30" y1="50" x2="310" y2="50"/><line class="ln" x1="30" y1="44" x2="30" y2="56"/><text x="30" y="72" text-anchor="middle" style="font-size:11px">−m</text><line class="s1" x1="30" y1="78" x2="30" y2="118" stroke-dasharray="4 3" marker-end="url(#lq-s-a)"/><line class="ln" x1="170" y1="44" x2="170" y2="56"/><text x="170" y="72" text-anchor="middle" style="font-size:11px">0</text><line class="s1" x1="170" y1="78" x2="170" y2="118" stroke-dasharray="4 3" marker-end="url(#lq-s-a)"/><line class="ln" x1="310" y1="44" x2="310" y2="56"/><text x="310" y="72" text-anchor="middle" style="font-size:11px">+m</text><line class="s1" x1="310" y1="78" x2="310" y2="118" stroke-dasharray="4 3" marker-end="url(#lq-s-a)"/><text x="178" y="102" class="t1" text-anchor="start" style="font-size:10px">q = round(x / s)</text><line class="ln" x1="30" y1="130" x2="310" y2="130"/><line class="s6" x1="30" y1="126" x2="30" y2="134"/><line class="s6" x1="40" y1="126" x2="40" y2="134"/><line class="s6" x1="50" y1="126" x2="50" y2="134"/><line class="s6" x1="60" y1="126" x2="60" y2="134"/><line class="s6" x1="70" y1="126" x2="70" y2="134"/><line class="s6" x1="80" y1="126" x2="80" y2="134"/><line class="s6" x1="90" y1="126" x2="90" y2="134"/><line class="s6" x1="100" y1="126" x2="100" y2="134"/><line class="s6" x1="110" y1="126" x2="110" y2="134"/><line class="s6" x1="120" y1="126" x2="120" y2="134"/><line class="s6" x1="130" y1="126" x2="130" y2="134"/><line class="s6" x1="140" y1="126" x2="140" y2="134"/><line class="s6" x1="150" y1="126" x2="150" y2="134"/><line class="s6" x1="160" y1="126" x2="160" y2="134"/><line class="s6" x1="170" y1="126" x2="170" y2="134"/><line class="s6" x1="180" y1="126" x2="180" y2="134"/><line class="s6" x1="190" y1="126" x2="190" y2="134"/><line class="s6" x1="200" y1="126" x2="200" y2="134"/><line class="s6" x1="210" y1="126" x2="210" y2="134"/><line class="s6" x1="220" y1="126" x2="220" y2="134"/><line class="s6" x1="230" y1="126" x2="230" y2="134"/><line class="s6" x1="240" y1="126" x2="240" y2="134"/><line class="s6" x1="250" y1="126" x2="250" y2="134"/><line class="s6" x1="260" y1="126" x2="260" y2="134"/><line class="s6" x1="270" y1="126" x2="270" y2="134"/><line class="s6" x1="280" y1="126" x2="280" y2="134"/><line class="s6" x1="290" y1="126" x2="290" y2="134"/><line class="s6" x1="300" y1="126" x2="300" y2="134"/><line class="s6" x1="310" y1="126" x2="310" y2="134"/><line class="ln" x1="30" y1="124" x2="30" y2="136"/><text x="30" y="152" text-anchor="middle" style="font-size:11px">−127</text><line class="ln" x1="170" y1="124" x2="170" y2="136"/><text x="170" y="152" text-anchor="middle" style="font-size:11px">0</text><line class="ln" x1="310" y1="124" x2="310" y2="136"/><text x="310" y="152" text-anchor="middle" style="font-size:11px">127</text><text x="10" y="168" class="mut" text-anchor="start" style="font-size:10px">сетка int8: 255 уровней, −127…127</text><text x="10" y="186" text-anchor="start" style="font-size:12px">s = m / 127,   x̂ = s · q</text><text x="10" y="200" class="mut" text-anchor="start" style="font-size:10px">ошибка округления не больше s / 2</text><text x="10" y="215" class="mut" text-anchor="start" style="font-size:10px">m = max |x| по тензору, каналу или группе</text></svg><figcaption>Диапазон [−m, m] линейно отображается на целые −127…127; нуль остаётся нулём. Восстановленное значение x̂ = s · q отличается от исходного не более чем на s / 2.</figcaption></figure></div><div class="block mlcs-visual" id="vis-llm_quantization-2"><h2>🖼 Выброс растягивает шаг</h2><figure><svg viewBox="0 0 340 230" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Один выброс растягивает шаг квантизации"><defs><marker id="lq-o-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs><text x="10" y="26" class="mut" text-anchor="start" style="font-size:10px">без выброса: max |x| = 1.5</text><line class="ln" x1="30" y1="56" x2="310" y2="56"/><line class="s6" x1="30" y1="51" x2="30" y2="61"/><line class="s6" x1="50" y1="51" x2="50" y2="61"/><line class="s6" x1="70" y1="51" x2="70" y2="61"/><line class="s6" x1="90" y1="51" x2="90" y2="61"/><line class="s6" x1="110" y1="51" x2="110" y2="61"/><line class="s6" x1="130" y1="51" x2="130" y2="61"/><line class="s6" x1="150" y1="51" x2="150" y2="61"/><line class="s6" x1="170" y1="51" x2="170" y2="61"/><line class="s6" x1="190" y1="51" x2="190" y2="61"/><line class="s6" x1="210" y1="51" x2="210" y2="61"/><line class="s6" x1="230" y1="51" x2="230" y2="61"/><line class="s6" x1="250" y1="51" x2="250" y2="61"/><line class="s6" x1="270" y1="51" x2="270" y2="61"/><line class="s6" x1="290" y1="51" x2="290" y2="61"/><line class="s6" x1="310" y1="51" x2="310" y2="61"/><text x="30" y="76" text-anchor="middle" style="font-size:10px">−1.5</text><text x="170" y="76" text-anchor="middle" style="font-size:10px">0</text><text x="310" y="76" text-anchor="middle" style="font-size:10px">1.5</text><circle class="t1" cx="150" cy="46" r="3"/><circle class="t1" cx="160" cy="46" r="3"/><circle class="t1" cx="166" cy="46" r="3"/><circle class="t1" cx="170" cy="46" r="3"/><circle class="t1" cx="174" cy="46" r="3"/><circle class="t1" cx="180" cy="46" r="3"/><circle class="t1" cx="190" cy="46" r="3"/><text x="10" y="122" class="mut" text-anchor="start" style="font-size:10px">с выбросом: max |x| = 60</text><line class="ln" x1="30" y1="152" x2="310" y2="152"/><line class="s6" x1="30" y1="147" x2="30" y2="157"/><line class="s6" x1="50" y1="147" x2="50" y2="157"/><line class="s6" x1="70" y1="147" x2="70" y2="157"/><line class="s6" x1="90" y1="147" x2="90" y2="157"/><line class="s6" x1="110" y1="147" x2="110" y2="157"/><line class="s6" x1="130" y1="147" x2="130" y2="157"/><line class="s6" x1="150" y1="147" x2="150" y2="157"/><line class="s6" x1="170" y1="147" x2="170" y2="157"/><line class="s6" x1="190" y1="147" x2="190" y2="157"/><line class="s6" x1="210" y1="147" x2="210" y2="157"/><line class="s6" x1="230" y1="147" x2="230" y2="157"/><line class="s6" x1="250" y1="147" x2="250" y2="157"/><line class="s6" x1="270" y1="147" x2="270" y2="157"/><line class="s6" x1="290" y1="147" x2="290" y2="157"/><line class="s6" x1="310" y1="147" x2="310" y2="157"/><text x="30" y="172" text-anchor="middle" style="font-size:10px">−60</text><text x="170" y="172" text-anchor="middle" style="font-size:10px">0</text><text x="310" y="172" text-anchor="middle" style="font-size:10px">60</text><circle class="t1" cx="166" cy="142" r="3"/><circle class="t1" cx="170" cy="142" r="3"/><circle class="t1" cx="174" cy="142" r="3"/><circle class="t4" cx="310" cy="142" r="4"/><text x="10" y="106" class="t2" text-anchor="start" style="font-size:10px">значения различимы: шаг мал</text><text x="10" y="202" class="t4" text-anchor="start" style="font-size:10px">почти всё попало в один уровень: ● выброс</text><text x="10" y="218" class="mut" text-anchor="start" style="font-size:10px">задал масштаб, остальным не осталось уровней</text></svg><figcaption>Число уровней фиксировано. Если max |x| задаёт один выброс, шаг становится крупным, и обычные значения сливаются в один-два уровня. Поэтому масштаб считают по каналам и группам, а выбросы обрабатывают отдельно.</figcaption></figure></div><div class="block mlcs-visual" id="vis-llm_quantization-3"><h2>🖼 Тензор, канал, группа</h2><figure><svg viewBox="0 0 340 196" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Гранулярность масштаба"><defs><marker id="lq-g-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs><text x="50" y="30" text-anchor="middle" style="font-size:11px">по тензору</text><rect class="c1" x="10" y="40" width="20" height="20" rx="0"/><rect class="c1" x="30" y="40" width="20" height="20" rx="0"/><rect class="c1" x="50" y="40" width="20" height="20" rx="0"/><rect class="c1" x="70" y="40" width="20" height="20" rx="0"/><rect class="c1" x="10" y="60" width="20" height="20" rx="0"/><rect class="c1" x="30" y="60" width="20" height="20" rx="0"/><rect class="c1" x="50" y="60" width="20" height="20" rx="0"/><rect class="c1" x="70" y="60" width="20" height="20" rx="0"/><rect class="c1" x="10" y="80" width="20" height="20" rx="0"/><rect class="c1" x="30" y="80" width="20" height="20" rx="0"/><rect class="c1" x="50" y="80" width="20" height="20" rx="0"/><rect class="c1" x="70" y="80" width="20" height="20" rx="0"/><rect class="c1" x="10" y="100" width="20" height="20" rx="0"/><rect class="c1" x="30" y="100" width="20" height="20" rx="0"/><rect class="c1" x="50" y="100" width="20" height="20" rx="0"/><rect class="c1" x="70" y="100" width="20" height="20" rx="0"/><circle class="t4" cx="40" cy="50" r="4"/><text x="50" y="140" class="mut" text-anchor="middle" style="font-size:10px">1 scale</text><text x="165" y="30" text-anchor="middle" style="font-size:11px">по каналу</text><rect class="c1" x="125" y="40" width="20" height="20" rx="0"/><rect class="c1" x="145" y="40" width="20" height="20" rx="0"/><rect class="c1" x="165" y="40" width="20" height="20" rx="0"/><rect class="c1" x="185" y="40" width="20" height="20" rx="0"/><rect class="c2" x="125" y="60" width="20" height="20" rx="0"/><rect class="c2" x="145" y="60" width="20" height="20" rx="0"/><rect class="c2" x="165" y="60" width="20" height="20" rx="0"/><rect class="c2" x="185" y="60" width="20" height="20" rx="0"/><rect class="c3" x="125" y="80" width="20" height="20" rx="0"/><rect class="c3" x="145" y="80" width="20" height="20" rx="0"/><rect class="c3" x="165" y="80" width="20" height="20" rx="0"/><rect class="c3" x="185" y="80" width="20" height="20" rx="0"/><rect class="c5" x="125" y="100" width="20" height="20" rx="0"/><rect class="c5" x="145" y="100" width="20" height="20" rx="0"/><rect class="c5" x="165" y="100" width="20" height="20" rx="0"/><rect class="c5" x="185" y="100" width="20" height="20" rx="0"/><circle class="t4" cx="155" cy="50" r="4"/><text x="165" y="140" class="mut" text-anchor="middle" style="font-size:10px">4 scale</text><text x="280" y="30" text-anchor="middle" style="font-size:11px">по группам</text><rect class="c1" x="240" y="40" width="20" height="20" rx="0"/><rect class="c1" x="260" y="40" width="20" height="20" rx="0"/><rect class="c2" x="280" y="40" width="20" height="20" rx="0"/><rect class="c2" x="300" y="40" width="20" height="20" rx="0"/><rect class="c3" x="240" y="60" width="20" height="20" rx="0"/><rect class="c3" x="260" y="60" width="20" height="20" rx="0"/><rect class="c5" x="280" y="60" width="20" height="20" rx="0"/><rect class="c5" x="300" y="60" width="20" height="20" rx="0"/><rect class="c6" x="240" y="80" width="20" height="20" rx="0"/><rect class="c6" x="260" y="80" width="20" height="20" rx="0"/><rect class="c1" x="280" y="80" width="20" height="20" rx="0"/><rect class="c1" x="300" y="80" width="20" height="20" rx="0"/><rect class="c2" x="240" y="100" width="20" height="20" rx="0"/><rect class="c2" x="260" y="100" width="20" height="20" rx="0"/><rect class="c3" x="280" y="100" width="20" height="20" rx="0"/><rect class="c3" x="300" y="100" width="20" height="20" rx="0"/><circle class="t4" cx="270" cy="50" r="4"/><text x="280" y="140" class="mut" text-anchor="middle" style="font-size:10px">8 scale</text><text x="10" y="170" class="t4" text-anchor="start" style="font-size:10px">● выброс: портит scale только своего блока</text><text x="10" y="186" class="mut" text-anchor="start" style="font-size:10px">мельче блок: точнее, но больше scale в памяти</text></svg><figcaption>Цвет — общий масштаб. Один scale на матрицу проще, но выброс портит всю матрицу; на строку или на группу из 64–128 весов точнее, ценой хранения дополнительных масштабов.</figcaption></figure></div><!-- mlcs-visual:end -->
+
+  <div class="block">
+    <h2>🔷 2. Симметричная и асимметричная</h2>
+
+    <p><strong>Симметричная</strong> (b бит со знаком): диапазон [−m, m], где m = max|x|, нуль попадает точно в нуль.</p>
+    <p>s = m / (2ᵇ⁻¹ − 1), q = clip(round(x / s), −(2ᵇ⁻¹ − 1), 2ᵇ⁻¹ − 1), x̂ = s · q. Для int8: s = m / 127.</p>
+    <p><strong>Асимметричная</strong> (беззнаковая, со сдвигом): диапазон [min, max] целиком ложится на 0…2ᵇ − 1.</p>
+    <p>s = (max − min) / (2ᵇ − 1), z = round(−min / s) (zero-point), q = clip(round(x / s) + z, 0, 2ᵇ − 1), x̂ = s · (q − z).</p>
+    <ul>
+      <li>максимальная ошибка округления внутри диапазона — s / 2</li>
+      <li>асимметричная выгодна, когда значения несимметричны (например, после ReLU); платим хранением z</li>
+    </ul>
+<pre><code>import numpy as np
+
+def quant_sym(x, bits=8, axis=None):
+    qmax = 2 ** (bits - 1) - 1
+    s = np.abs(x).max(axis=axis, keepdims=True) / qmax
+    q = np.clip(np.round(x / s), -qmax, qmax).astype(np.int8)
+    return q, s
+
+def quant_asym(x, bits=8):
+    s = (x.max() - x.min()) / (2 ** bits - 1)
+    z = int(round(-x.min() / s))
+    q = np.clip(np.round(x / s) + z, 0, 2 ** bits - 1).astype(np.uint8)
+    return q, s, z
+
+x = np.array([-1.2, 0.0, 0.5, 3.0, 4.8])
+q, s, z = quant_asym(x)
+print(q, z)                               # [  0  51  72 179 255] 51
+print(np.round((q.astype(int) - z) * s, 3))   # ≈ x, ошибка ≤ s/2 ≈ 0.012</code></pre>
+  </div>
+
+  <div class="block">
+    <h2>🔷 3. Гранулярность: тензор, канал, группа</h2>
+
+    <p>Чем мельче блок, у которого общий масштаб, тем точнее — но тем больше масштабов хранить.</p>
+    <table>
+      <tr><th>Уровень</th><th>Один scale на…</th><th>Особенность</th></tr>
+      <tr><td><strong>Тензор</strong></td><td>всю матрицу весов</td><td>проще и быстрее, один выброс портит всё</td></tr>
+      <tr><td><strong>Канал</strong></td><td>строку (выходной канал) матрицы</td><td>стандарт для весов int8</td></tr>
+      <tr><td><strong>Группа</strong></td><td>g подряд идущих весов (часто 64 или 128)</td><td>типично для int4; +16 бит scale на группу</td></tr>
+    </table>
+<pre><code>rng = np.random.default_rng(1)
+W = rng.normal(0, 0.02, (8, 256))
+W[0, 3] = 0.5                                  # один выброс
+
+def mse(W, bits, g):                           # g — размер группы
+    Wg = W.reshape(-1, g)
+    q, s = quant_sym(Wg, bits, axis=1)
+    return ((Wg - q * s) ** 2).mean()
+
+for g in (2048, 256, 64):                      # тензор → канал → группа
+    print(g, f"{mse(W, 4, g):.1e}")            # 3.1e-04, 3.8e-05, 1.1e-05</code></pre>
+  </div>
+
+  <div class="block">
+    <h2>🔷 4. Выбросы активаций</h2>
+
+    <p>Веса распределены довольно гладко, а <strong>активации</strong> больших LLM содержат выбросы: несколько каналов, чьи значения на порядки больше остальных (это описано в работах LLM.int8() и SmoothQuant). Масштаб по max подстраивается под выброс, и обычные значения занимают пару уровней.</p>
+    <ul>
+      <li><strong>Пример:</strong> max|x| = 60, остальные ~1 → при int8 шаг s = 60/127 ≈ 0.47; значения около 1 округляются до 0, 0.47, 0.94, 1.42…</li>
+      <li><strong>Только веса</strong> (weight-only, W4A16): активации остаются в fp16 — выбросов бояться не нужно</li>
+      <li><strong>Веса и активации</strong> (W8A8): нужны калибровка и приёмы против выбросов</li>
+      <li><strong>Приёмы:</strong> держать выбросные каналы в fp16 (смешанная точность, LLM.int8()); переносить сложность с активаций на веса масштабированием по каналам (SmoothQuant); масштаб по токену</li>
+    </ul>
+<pre><code>x = np.concatenate([np.random.default_rng(2).normal(0, 1, 63), [60.0]])
+q, s = quant_sym(x, 8)
+err_all = np.abs(x - q * s)[:63].mean()        # без выброса в метрике
+q2, s2 = quant_sym(x[:63], 8)
+err_clean = np.abs(x[:63] - q2 * s2).mean()
+print(round(float(s[0]), 3), round(float(s2[0]), 3))  # шаг вырос ≈ в 25 раз
+print(err_all > 5 * err_clean)                  # True: из-за одного числа</code></pre>
+  </div>
+
+  <div class="block">
+    <h2>🔷 5. Экономия памяти</h2>
+
+    <p>Память весов ≈ число параметров × биты / 8 (+ scale и zero-point). Пример: 7·10⁹ параметров.</p>
+    <table>
+      <tr><th>Формат</th><th>Бит на вес</th><th>Память, ГБ</th></tr>
+      <tr><td>fp16 / bf16</td><td>16</td><td>14.0</td></tr>
+      <tr><td>int8</td><td>8 (+ scale на канал)</td><td>≈ 7.0</td></tr>
+      <tr><td>int4, группа 128, scale fp16</td><td>4 + 16/128 = 4.125</td><td>≈ 3.6</td></tr>
+    </table>
+    <ul>
+      <li>1 ГБ здесь = 10⁹ байт; память под активации и KV-кэш считается отдельно</li>
+      <li>выигрыш — не только в объёме: меньше байт читать на каждый сгенерированный токен</li>
+    </ul>
+<pre><code>def weights_gb(n_params, bits, group=None, scale_bits=16):
+    extra = scale_bits / group if group else 0
+    return n_params * (bits + extra) / 8 / 1e9
+
+n = 7e9
+print(weights_gb(n, 16))                       # 14.0
+print(weights_gb(n, 8))                        # 7.0
+print(round(weights_gb(n, 4, group=128), 2))   # 3.61</code></pre>
+  </div>
+
+  <div class="block">
+    <h2>🔷 6. PTQ и QAT</h2>
+
+    <table>
+      <tr><th></th><th>PTQ (после обучения)</th><th>QAT (в обучении)</th></tr>
+      <tr><td><strong>Идея</strong></td><td>берём готовую модель, считаем scale по калибровочным данным</td><td>в прямом проходе имитируем округление («fake quant»), модель учится жить с ним</td></tr>
+      <tr><td><strong>Стоимость</strong></td><td>минуты или часы, мало данных, без обучения</td><td>дообучение, нужны данные и вычисления</td></tr>
+      <tr><td><strong>Качество</strong></td><td>хорошо для int8, при 4 битах и ниже заметнее потери</td><td>обычно лучше при очень малой разрядности</td></tr>
+    </table>
+    <ul>
+      <li>округление не дифференцируемо: в QAT градиент пропускают «как есть» (straight-through estimator)</li>
+      <li>для больших LLM чаще применяют PTQ — QAT слишком дорог</li>
+    </ul>
+  </div>
+
+  <div class="block">
+    <h2>🔷 7. Идеи GPTQ и AWQ</h2>
+
+    <p>Обе — методы PTQ для <strong>весов</strong> (обычно 4 бита, группы). Здесь только идея, без деталей реализации.</p>
+    <ul>
+      <li><strong>GPTQ:</strong> квантует веса слой за слоем; после округления очередных весов оставшиеся подправляются так, чтобы выход слоя на калибровочных данных менялся как можно меньше (используется информация второго порядка — приближение матрицы Гессе)</li>
+      <li><strong>AWQ:</strong> не все веса одинаково важны; важность определяют по величине активаций, а самые значимые каналы защищают масштабированием перед квантизацией, чтобы они округлялись точнее</li>
+      <li>общее: нужен небольшой калибровочный набор текстов; веса хранятся в int4, расчёт обычно идёт после деквантизации или специальными ядрами</li>
+    </ul>
+    <p>Простейшая база для сравнения — <strong>RTN</strong> (round-to-nearest): просто округлить, как в коде выше.</p>
+
+  </div>
+
+  <div class="block">
+    <h2>🔷 8. Влияние на качество</h2>
+
+    <ul>
+      <li>int8 весов с масштабом по каналу обычно даёт малое падение качества</li>
+      <li>int4 заметнее: качество зависит от метода (RTN хуже GPTQ и AWQ), размера группы и самой модели</li>
+      <li>крупные модели, как правило, переносят квантизацию лучше мелких</li>
+      <li>измеряйте на своей задаче: перплексия на отложенном тексте и метрики задачи до и после</li>
+      <li>ошибка весов накапливается по слоям; чувствительные слои (первый, последний, эмбеддинги) нередко оставляют в 16 битах</li>
+    </ul>
+<pre><code>def rel_err(W, bits, g):
+    Wg = W.reshape(-1, g)
+    q, s = quant_sym(Wg, bits, axis=1)
+    return float(np.linalg.norm(Wg - q * s) / np.linalg.norm(Wg))
+
+W = np.random.default_rng(3).normal(0, 0.02, (64, 128))
+print(round(rel_err(W, 8, 128), 3))            # 0.006 — около 0.6%
+print(round(rel_err(W, 4, 128), 3))            # 0.118 — около 12%</code></pre>
+  </div>
+
+  <div class="block">
+    <h2>🔷 9. Плюсы и минусы</h2>
+
+    <p><strong>✅ Плюсы</strong></p>
+    <ul>
+      <li>модель в 2–4 раза меньше: влезает в меньшую GPU или позволяет больше одновременных запросов</li>
+      <li>быстрее генерация там, где упираемся в чтение весов из памяти</li>
+      <li>дёшево: PTQ не требует обучения</li>
+    </ul>
+    <p><strong>❌ Минусы</strong></p>
+    <ul>
+      <li>потеря качества, растущая с уменьшением разрядности</li>
+      <li>скорость зависит от поддержки формата ядрами и железом: без неё деквантизация может съесть выигрыш</li>
+      <li>выбросы активаций усложняют квантизацию W8A8</li>
+      <li>оценка требует тестов на задачах, а не только перплексии</li>
+    </ul>
+
+  </div>
+
+  <div class="block">
+    <h2>🔷 10. Когда что использовать</h2>
+
+    <ul>
+      <li><strong>Хватает памяти и качество критично:</strong> оставьте fp16/bf16</li>
+      <li><strong>Нужно ужать вдвое почти без потерь:</strong> int8 весов, масштаб по каналу</li>
+      <li><strong>Модель не влезает в GPU:</strong> int4 с группами (64–128) методом GPTQ или AWQ</li>
+      <li><strong>Нужны и быстрые вычисления:</strong> W8A8 с калибровкой и защитой от выбросов</li>
+      <li><strong>Очень низкая разрядность и есть ресурсы:</strong> QAT или дообучение</li>
+    </ul>
+
+  </div>
+
+  <div class="block">
+    <h2>🔷 11. Частые ошибки</h2>
+
+    <ul>
+      <li>❌ Один масштаб на всю матрицу при наличии выбросов</li>
+      <li>❌ Квантизировать активации по max без калибровки и обработки выбросных каналов</li>
+      <li>❌ Хранить int4 в байте целиком и считать, что память уменьшилась в 4 раза (нужно упаковывать по два значения)</li>
+      <li>❌ Забыть память на scale и zero-point</li>
+      <li>❌ Проверять качество только на перплексии</li>
+      <li>❌ Ждать ускорения без поддержки формата в ядрах</li>
+    </ul>
+    <p><strong>Связанные темы:</strong> инференс LLM и KV-кэш (llm_inference_kv_cache), трансформеры (transformers), эффективные трансформеры (efficient_transformers).</p>
+    <blockquote>
+«Квантизация — это обмен точности на память: чем мельче блок с общим масштабом, тем меньше платим».
+    </blockquote>
+
+  </div>
+
+</div>
+</body>
+</html>

@@ -303,7 +303,7 @@ optimal_weights = result.x</code></pre>
     <pre><code>from sklearn.ensemble import BaggingClassifier
 
 bagging = BaggingClassifier(
-    base_estimator=DecisionTreeClassifier(),
+    estimator=DecisionTreeClassifier(),
     n_estimators=10,
     max_features=0.7,  # использовать 70% признаков
     max_samples=0.8,   # использовать 80% объектов

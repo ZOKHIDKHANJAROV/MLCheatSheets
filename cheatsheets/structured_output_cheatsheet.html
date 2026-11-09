@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Структурированный вывод LLM — Cheatsheet — 3 колонки</title>
+  <style>
+    @media screen { body { font-family: -apple-system, sans-serif; color: #333; background: #fafcff; padding: 10px;
+        min-width: 900px;
+      } }
+        .container {
+      max-width: 100%;
+    }
+
+    /* Responsive columns: 3 columns on wide screens, fewer on narrow */
+    @media (min-width: 900px) {
+      .container {
+        column-count: 3;
+        column-gap: 20px;
+      }
+    }
+
+    @media (min-width: 600px) and (max-width: 899px) {
+      .container {
+        column-count: 2;
+        column-gap: 20px;
+      }
+    }
+
+    @media (max-width: 599px) {
+      .container {
+        column-count: 1;
+      }
+    }
+    .block { break-inside: avoid; margin-bottom: 1.2em; padding: 12px; background: white; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    h1 { font-size: 1.6em; font-weight: 700; color: #1a5fb4; text-align: center; margin: 0 0 8px; column-span: all; }
+    .subtitle { text-align: center; color: #666; font-size: 0.9em; margin-bottom: 12px; column-span: all; }
+    h2 { font-size: 1.15em; font-weight: 700; color: #1a5fb4; margin: 0 0 8px; padding-bottom: 4px; border-bottom: 1px solid #e0e7ff; }
+    p, ul, ol { font-size: 0.92em; margin: 0.6em 0; }
+    ul, ol { padding-left: 18px; }
+    code { font-family: 'Consolas', monospace; background-color: #f0f4ff; padding: 1px 4px; border-radius: 3px; font-size: 0.88em; }
+    pre { background-color: #f0f4ff; padding: 8px; border-radius: 4px; overflow-x: auto; font-size: 0.84em; margin: 6px 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82em; margin: 6px 0; }
+    th { background-color: #e6f0ff; text-align: left; padding: 4px 6px; font-weight: 600; }
+    td { padding: 4px 6px; border-bottom: 1px solid #f0f4ff; }
+    blockquote { font-style: italic; margin: 8px 0; padding: 6px 10px; background: #f8fbff; border-left: 2px solid #1a5fb4; font-size: 0.88em; }
+
+    @media print {
+      body {
+        background: white;
+        padding: 0;
+      }
+      @page {
+        size: A4 landscape;
+        margin: 10mm;
+      }
+    }
+
+    @media print {
+      .container { column-gap: 12px; }
+      .block { box-shadow: none; }
+      code, pre, table { font-size: 0.78em; }
+      h1 { font-size: 1.4em; }
+      h2 { font-size: 1em; }
+    }
+  </style>
+<!-- mlcs-theme -->
+<link rel="stylesheet" href="../assets/theme.css?v=3">
+<script src="../assets/theme.js?v=3"></script>
+</head>
+<body>
+<div class="container">
+  <h1>🧩 Структурированный вывод LLM</h1>
+  <div class="subtitle">📅 Ноябрь 2026</div>
+
+  <div class="block">
+    <h2>🔷 1. Суть: зачем нужен структурированный вывод</h2>
+
+<p>Программа, которая вызывает LLM, ждёт не прозу, а <strong>данные</strong>: JSON с полями, один из допустимых классов, вызов функции с аргументами. Свободный текст нужно разбирать регулярками, а модель может добавить вступление, забыть скобку или придумать лишнее поле.</p>
+<p>Способы получить структуру, от мягких к жёстким:</p>
+<ul>
+  <li><strong>Просьба в промпте</strong> с примером формата — работает часто, но без гарантий</li>
+  <li><strong>JSON-режим</strong> — сервис старается выдать валидный JSON (схему он может не знать)</li>
+  <li><strong>Схема</strong> — ответ должен соответствовать описанию полей и типов</li>
+  <li><strong>Ограниченное декодирование</strong> — недопустимые токены запрещаются на каждом шаге генерации</li>
+  <li><strong>Валидация и повтор</strong> — проверяем результат и просим исправить</li>
+</ul>
+  </div><!-- mlcs-visual:start --><div class="block mlcs-visual" id="vis-structured_output-1"><h2>🖼 Маска токенов при декодировании</h2><figure><svg viewBox="0 0 340 254" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Маска допустимых токенов при ограниченном декодировании"><defs><marker id="so-m-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs><text x="170" y="14" class="mut" text-anchor="middle" style="font-size:10px">Контекст: {"age": ожидается целое число</text><text x="62" y="36" class="mut" text-anchor="start" style="font-size:9px">p до маски</text><text x="220" y="36" class="mut" text-anchor="middle" style="font-size:9px">грамматика</text><text x="330" y="36" class="mut" text-anchor="end" style="font-size:9px">p после</text><text x="12" y="60" text-anchor="start" style="font-size:11px">25</text><rect class="c1" x="62" y="47" width="84.0" height="16" rx="3"/><text x="150.0" y="59" text-anchor="start" style="font-size:9px">0,30</text><rect class="c2" x="190" y="44" width="60" height="22" rx="6"/><text x="220.0" y="59.0" text-anchor="middle" style="font-size:9px">разрешён</text><text x="330" y="59" text-anchor="end" style="font-size:11px">0,54</text><text x="12" y="90" text-anchor="start" style="font-size:11px">twenty</text><rect class="c6" x="62" y="77" width="61.6" height="16" rx="3"/><text x="127.6" y="89" text-anchor="start" style="font-size:9px">0,22</text><rect class="c4" x="190" y="74" width="60" height="22" rx="6"/><text x="220.0" y="89.0" text-anchor="middle" style="font-size:9px">в маске</text><text x="330" y="89" text-anchor="end" style="font-size:11px">0</text><text x="12" y="120" text-anchor="start" style="font-size:11px">30</text><rect class="c1" x="62" y="107" width="56.0" height="16" rx="3"/><text x="122.0" y="119" text-anchor="start" style="font-size:9px">0,20</text><rect class="c2" x="190" y="104" width="60" height="22" rx="6"/><text x="220.0" y="119.0" text-anchor="middle" style="font-size:9px">разрешён</text><text x="330" y="119" text-anchor="end" style="font-size:11px">0,36</text><text x="12" y="150" text-anchor="start" style="font-size:11px">"</text><rect class="c6" x="62" y="137" width="33.6" height="16" rx="3"/><text x="99.6" y="149" text-anchor="start" style="font-size:9px">0,12</text><rect class="c4" x="190" y="134" width="60" height="22" rx="6"/><text x="220.0" y="149.0" text-anchor="middle" style="font-size:9px">в маске</text><text x="330" y="149" text-anchor="end" style="font-size:11px">0</text><text x="12" y="180" text-anchor="start" style="font-size:11px">null</text><rect class="c6" x="62" y="167" width="28.0" height="16" rx="3"/><text x="94.0" y="179" text-anchor="start" style="font-size:9px">0,10</text><rect class="c4" x="190" y="164" width="60" height="22" rx="6"/><text x="220.0" y="179.0" text-anchor="middle" style="font-size:9px">в маске</text><text x="330" y="179" text-anchor="end" style="font-size:11px">0</text><text x="12" y="210" text-anchor="start" style="font-size:11px">7</text><rect class="c1" x="62" y="197" width="16.8" height="16" rx="3"/><text x="82.8" y="209" text-anchor="start" style="font-size:9px">0,06</text><rect class="c2" x="190" y="194" width="60" height="22" rx="6"/><text x="220.0" y="209.0" text-anchor="middle" style="font-size:9px">разрешён</text><text x="330" y="209" text-anchor="end" style="font-size:11px">0,11</text><text x="170" y="244" class="mut" text-anchor="middle" style="font-size:10px">логиты запрещённых токенов := −∞, затем softmax</text></svg><figcaption>Игрушечные вероятности. Грамматика допускает только цифры, поэтому токены twenty, кавычка и null получают −∞. Допустимые токены сохраняют прежние отношения вероятностей, а нормировка пересчитывается по ним одним.</figcaption></figure></div><div class="block mlcs-visual" id="vis-structured_output-2"><h2>🖼 Валидация и повтор</h2><figure><svg viewBox="0 0 340 252" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Цикл: генерация, валидация, повтор при ошибке"><defs><marker id="so-r-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs><rect class="c6" x="8" y="30" width="76" height="44" rx="6"/><text x="46.0" y="48.5" text-anchor="middle" style="font-size:10px">Промпт</text><text x="46.0" y="63.5" text-anchor="middle" style="font-size:10px">+ схема</text><rect class="c1" x="108" y="30" width="66" height="44" rx="6"/><text x="141.0" y="56.0" text-anchor="middle" style="font-size:11px">LLM</text><rect class="c5" x="198" y="30" width="70" height="44" rx="6"/><text x="233.0" y="48.5" text-anchor="middle" style="font-size:10px">Валидация</text><text x="233.0" y="63.5" text-anchor="middle" style="font-size:10px">по схеме</text><rect class="c2" x="280" y="30" width="54" height="44" rx="6"/><text x="307.0" y="56.0" text-anchor="middle" style="font-size:10px">Готово</text><line class="ln" x1="84" y1="52" x2="108" y2="52" marker-end="url(#so-r-a)"/><line class="ln" x1="174" y1="52" x2="198" y2="52" marker-end="url(#so-r-a)"/><line class="ln" x1="268" y1="52" x2="280" y2="52" marker-end="url(#so-r-a)"/><text x="274" y="24" class="mut" text-anchor="middle" style="font-size:9px">да</text><line class="ln" x1="233" y1="74" x2="233" y2="100" marker-end="url(#so-r-a)"/><text x="239" y="92" class="mut" text-anchor="start" style="font-size:9px">нет</text><rect class="c3" x="111" y="100" width="160" height="34" rx="6"/><text x="191.0" y="121.0" text-anchor="middle" style="font-size:10px">ошибка → в промпт</text><line class="ln" x1="141" y1="100" x2="141" y2="74" marker-end="url(#so-r-a)"/><line class="ln" x1="191" y1="134" x2="191" y2="160" marker-end="url(#so-r-a)"/><text x="197" y="152" class="mut" text-anchor="start" style="font-size:9px">попыток &gt; N</text><rect class="c4" x="96" y="160" width="190" height="44" rx="6"/><text x="191.0" y="178.5" text-anchor="middle" style="font-size:10px">отказ или запасной путь</text><text x="191.0" y="193.5" text-anchor="middle" style="font-size:10px">(значение по умолчанию)</text><text x="170" y="226" class="mut" text-anchor="middle" style="font-size:10px">ограниченное декодирование убирает класс «синтаксис»,</text><text x="170" y="242" class="mut" text-anchor="middle" style="font-size:10px">валидация ловит смысл: диапазоны и бизнес-правила</text></svg><figcaption>Ответ проверяется по схеме. Если проверка не пройдена, текст ошибки добавляется в промпт и запрос повторяется. Число попыток ограничено, после чего включается запасной путь.</figcaption></figure></div><!-- mlcs-visual:end -->
+
+  <div class="block">
+    <h2>🔷 2. JSON-режим и схемы</h2>
+
+<p><strong>JSON-режим</strong> повышает вероятность (в зависимости от реализации — вплоть до гарантии) синтаксически корректного JSON, но он сам по себе не гарантирует, что поля и типы те, что вам нужны. Поэтому поверх добавляют <strong>схему</strong> (JSON Schema): типы, обязательные поля, допустимые значения (enum), диапазоны.</p>
+<ul>
+  <li>описывайте поля понятными именами и короткими описаниями — модель читает их как часть инструкции</li>
+  <li>перечислимые значения задавайте через enum, а не словами в промпте</li>
+  <li>возможность «не знаю» (null, отдельное значение enum) снижает выдумывание: иначе модели приходится что-то подставить</li>
+  <li>возможности режимов и схем различаются у разных сервисов и библиотек — сверяйтесь с документацией конкретного</li>
+</ul>
+  </div>
+
+  <div class="block">
+    <h2>🔷 3. Ограниченное декодирование</h2>
+
+<p>LLM на каждом шаге выдаёт логиты по словарю. Идея: по грамматике (регулярному выражению, схеме JSON) определить, какие токены допустимы в текущем состоянии, и обнулить вероятность остальных.</p>
+<p><strong>p′(t) = p(t) · [t допустим] / Σ p(допустимых)</strong> — на практике логиты недопустимых токенов заменяют на −∞ перед softmax.</p>
+<ul>
+  <li>синтаксис гарантированно корректен: сломанная скобка или лишний ключ просто не могут быть выбраны</li>
+  <li>вероятности допустимых токенов остаются в прежнем отношении между собой; меняется только нормировка</li>
+  <li>исключение — обрыв по лимиту токенов: незакрытый JSON всё равно возможен, поэтому оставляйте запас длины</li>
+  <li>смысловую правильность маска не обеспечивает: значение может быть синтаксически верным, но неверным по сути</li>
+</ul>
+<pre><code>import numpy as np
+
+def softmax(z):
+    e = np.exp(z - z.max())
+    return e / e.sum()
+
+def constrained_step(logits, allowed):
+    return softmax(np.where(allowed, logits, -np.inf))
+
+vocab = ["25", "twenty", "30", '"', "null", "7"]
+logits = np.log([0.30, 0.22, 0.20, 0.12, 0.10, 0.06])
+allowed = np.array([True, False, True, False, False, True])   # ждём целое число
+p = constrained_step(logits, allowed)
+print({t: round(float(x), 3) for t, x in zip(vocab, p)})
+# '25': 0.536, 'twenty': 0.0, '30': 0.357, '"': 0.0, 'null': 0.0, '7': 0.107</code></pre>
+  </div>
+
+  <div class="block">
+    <h2>🔷 4. Грамматика → маска токенов</h2>
+
+<p>Грамматику превращают в <strong>конечный автомат</strong>: состояние = «что уже сгенерировано», переходы = допустимые следующие символы. Для каждого состояния заранее (или на лету) находят токены словаря, которые не нарушают грамматику. Токены бывают многосимвольными, поэтому проверяют, что токен является началом какого-то допустимого продолжения.</p>
+<ul>
+  <li>после каждого выбранного токена состояние обновляется, маска пересчитывается</li>
+  <li>генерация заканчивается, когда достигнуто принимающее состояние (или модель выдала конец)</li>
+  <li>сложные схемы дают крупные автоматы и замедляют старт; кеш масок это смягчает</li>
+</ul>
+<pre><code>options = ["positive", "negative", "neutral"]       # enum
+vocab = ["pos", "neg", "ne", "itive", "gative", "utral", "hello"]
+
+def allowed_tokens(prefix, vocab, options):
+    return [t for t in vocab if any(o.startswith(prefix + t) for o in options)]
+
+print(allowed_tokens("", vocab, options))      # ['pos', 'neg', 'ne']
+print(allowed_tokens("ne", vocab, options))    # ['gative', 'utral']
+print("negative" in options)                   # True: принимающее состояние</code></pre>
+  </div>
+
+  <div class="block">
+    <h2>🔷 5. Валидация по схеме</h2>
+
+<p>Даже при схеме проверяйте результат кодом. Валидатор разбирает JSON и сверяет с правилами; ошибка должна быть понятной, чтобы её можно было вернуть модели.</p>
+<ul>
+  <li><strong>Синтаксис:</strong> текст — валидный JSON</li>
+  <li><strong>Структура:</strong> обязательные поля на месте, типы совпадают, нет лишних полей (если они запрещены)</li>
+  <li><strong>Значения:</strong> диапазоны, enum, форматы, связи между полями (дата начала раньше даты конца)</li>
+  <li>осторожно с типами: в Python <code>True</code> — это тоже <code>int</code>, булево не должно проходить как число</li>
+</ul>
+<pre><code>import json
+
+SCHEMA = {"required": ["name", "age"],
+          "properties": {"name": {"type": "string"},
+                         "age": {"type": "integer", "minimum": 0}}}
+TYPES = {"string": str, "integer": int, "boolean": bool}
+
+def validate(text, schema=SCHEMA):
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as e:
+        return None, f"не JSON: {e.msg}"
+    if not isinstance(data, dict):
+        return None, "ожидался объект"
+    for key in schema["required"]:
+        if key not in data:
+            return None, f"нет поля {key}"
+    for key, rule in schema["properties"].items():
+        v = data.get(key)
+        ok = isinstance(v, TYPES[rule["type"]])
+        if rule["type"] == "integer" and isinstance(v, bool):
+            ok = False
+        if not ok:
+            return None, f"поле {key}: нужен тип {rule['type']}"
+        if "minimum" in rule and v &lt; rule["minimum"]:
+            return None, f"поле {key}: меньше {rule['minimum']}"
+    return data, None
+
+print(validate('{"name": "Аня", "age": "25"}')[1])   # поле age: нужен тип integer
+print(validate('{"name": "Аня", "age": 25}')[0])     # {'name': 'Аня', 'age': 25}</code></pre>
+  </div>
+
+  <div class="block">
+    <h2>🔷 6. Повтор при ошибке</h2>
+
+<p>Если ответ не прошёл проверку, его можно запросить снова: добавить в промпт текст ошибки и попросить исправить. Число попыток ограничивают.</p>
+<ul>
+  <li>включайте в повтор конкретную ошибку валидатора, а не просто «попробуй ещё»</li>
+  <li>не больше 2–3 попыток: дальше шансы растут слабо, а стоимость и задержка — линейно</li>
+  <li>при исчерпании попыток — запасной путь: значение по умолчанию, очередь на ручную проверку, понятная ошибка вызывающему коду</li>
+  <li>логируйте долю невалидных ответов и причины — это метрика надёжности</li>
+</ul>
+<pre><code>def generate_valid(call_llm, prompt, max_tries=3):
+    for attempt in range(1, max_tries + 1):
+        data, err = validate(call_llm(prompt))
+        if err is None:
+            return data, attempt
+        prompt += f"\nПредыдущий ответ невалиден: {err}. Верни только исправленный JSON."
+    raise ValueError("не удалось получить валидный ответ")
+
+replies = iter(['{"name": "Аня", "age": "25"}', '{"name": "Аня", "age": 25}'])
+print(generate_valid(lambda p: next(replies), "Извлеки данные"))   # ({...}, 2)</code></pre>
+  </div>
+
+  <div class="block">
+    <h2>🔷 7. Надёжность и гибкость</h2>
+
+<table>
+  <tr><th>Подход</th><th>Надёжность формата</th><th>Гибкость и риски</th></tr>
+  <tr><td><strong>Только промпт</strong></td><td>низкая: возможны лишний текст, обрывы</td><td>максимальная, любой формат</td></tr>
+  <tr><td><strong>JSON-режим</strong></td><td>валидный синтаксис, но схема не гарантирована</td><td>свободная структура внутри JSON</td></tr>
+  <tr><td><strong>Схема + ограниченное декодирование</strong></td><td>формат гарантирован</td><td>узкие рамки; сложные схемы тормозят; жёсткая маска может ухудшить качество содержимого</td></tr>
+  <tr><td><strong>Валидация + повтор</strong></td><td>высокая после нескольких попыток</td><td>лишние вызовы: стоимость и задержка</td></tr>
+</table>
+<ul>
+  <li>сочетание «схема + валидация смысла» обычно надёжнее любого одного приёма</li>
+  <li>если нужны рассуждения, оставьте для них поле «reasoning» <em>перед</em> ответом: модель генерирует слева направо, и ответ после рассуждения лучше</li>
+</ul>
+  </div>
+
+  <div class="block">
+    <h2>🔷 8. Вызов функций и классификация</h2>
+
+<ul>
+  <li><strong>Вызов функции (tool use):</strong> схема аргументов задаёт имя функции и параметры; код выполняет вызов, а не модель</li>
+  <li><strong>Классификация:</strong> enum из меток плюс ограниченное декодирование — модель не придумает метку, которой нет в списке</li>
+  <li><strong>Извлечение сущностей:</strong> массив объектов с полями; пустой массив — валидный ответ «ничего не найдено»</li>
+  <li>всё, что пришло из модели, проверяйте как <em>недоверенный ввод</em>: схема не защищает от вредных значений (SQL, пути к файлам)</li>
+</ul>
+  </div>
+
+  <div class="block">
+    <h2>🔷 9. Когда что использовать</h2>
+
+<ul>
+  <li><strong>Прототип, человек читает результат:</strong> промпт с примером</li>
+  <li><strong>Данные идут в код:</strong> схема, валидация и повтор</li>
+  <li><strong>Закрытый набор значений (метки, команды):</strong> enum плюс ограниченное декодирование</li>
+  <li><strong>Свой движок или открытая модель:</strong> можно подключить грамматику и маску на уровне логитов самому</li>
+  <li><strong>Творческий или аналитический текст:</strong> не навязывайте жёсткую схему, структурируйте только то, что нужно коду</li>
+</ul>
+  </div>
+
+  <div class="block">
+    <h2>🔷 10. Частые ошибки</h2>
+
+<ul>
+  <li>❌ Считать JSON-режим гарантией схемы и не валидировать результат</li>
+  <li>❌ Не оставлять запас токенов: ответ обрывается на полуслове, JSON не закрыт</li>
+  <li>❌ Повторять запрос без текста ошибки и без лимита попыток</li>
+  <li>❌ Делать все поля обязательными без варианта «неизвестно» — модель начинает выдумывать значения</li>
+  <li>❌ Проверять только структуру, но не смысл (диапазоны, согласованность полей)</li>
+  <li>❌ Доверять значениям из ответа модели при построении запросов или путей без очистки</li>
+</ul>
+<p><strong>Связанные темы:</strong> промпт-инжиниринг (prompt_engineering), вызов функций (tool_use_function_calling), RAG (rag).</p>
+<blockquote>
+«Маска гарантирует форму, валидатор проверяет смысл. Надёжный вывод — это и то и другое».
+</blockquote>
+  </div>
+
+</div>
+</body>
+</html>

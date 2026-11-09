@@ -341,7 +341,7 @@ from imblearn.under_sampling import RandomUnderSampler
 
 base_estimator = DecisionTreeClassifier()
 bagging = BaggingClassifier(
-    base_estimator=base_estimator,
+    estimator=base_estimator,
     n_estimators=50,
     max_samples=0.8,
     bootstrap=True
@@ -378,7 +378,7 @@ y_pred = eec.predict(X_test)
 from sklearn.tree import DecisionTreeClassifier
 
 bbc = BalancedBaggingClassifier(
-    base_estimator=DecisionTreeClassifier(),
+    estimator=DecisionTreeClassifier(),
     n_estimators=50,
     sampling_strategy='auto',  # Балансирует каждый bootstrap
     replacement=False,

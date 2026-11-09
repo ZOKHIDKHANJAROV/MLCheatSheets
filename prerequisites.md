@@ -150,3 +150,8 @@
 - mcp_protocol: tool_use_function_calling
 - agent_evaluation: react_agents
 - agent_safety: tool_use_function_calling
+- lora_peft: gpt_architectures, bert_finetuning
+- rlhf_dpo: gpt_architectures, ppo_reinforcement_learning
+- structured_output: prompt_engineering, tool_use_function_calling
+- llm_quantization: gpt_architectures
+- llm_inference_kv_cache: gpt_architectures, self_attention

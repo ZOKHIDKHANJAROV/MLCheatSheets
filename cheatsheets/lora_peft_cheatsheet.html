@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Параметро-эффективное дообучение (LoRA, PEFT) — Cheatsheet — 3 колонки</title>
+  <style>
+    @media screen { body { font-family: -apple-system, sans-serif; color: #333; background: #fafcff; padding: 10px;
+        min-width: 900px;
+      } }
+        .container {
+      max-width: 100%;
+    }
+
+    /* Responsive columns: 3 columns on wide screens, fewer on narrow */
+    @media (min-width: 900px) {
+      .container {
+        column-count: 3;
+        column-gap: 20px;
+      }
+    }
+
+    @media (min-width: 600px) and (max-width: 899px) {
+      .container {
+        column-count: 2;
+        column-gap: 20px;
+      }
+    }
+
+    @media (max-width: 599px) {
+      .container {
+        column-count: 1;
+      }
+    }
+    .block { break-inside: avoid; margin-bottom: 1.2em; padding: 12px; background: white; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    h1 { font-size: 1.6em; font-weight: 700; color: #1a5fb4; text-align: center; margin: 0 0 8px; column-span: all; }
+    .subtitle { text-align: center; color: #666; font-size: 0.9em; margin-bottom: 12px; column-span: all; }
+    h2 { font-size: 1.15em; font-weight: 700; color: #1a5fb4; margin: 0 0 8px; padding-bottom: 4px; border-bottom: 1px solid #e0e7ff; }
+    p, ul, ol { font-size: 0.92em; margin: 0.6em 0; }
+    ul, ol { padding-left: 18px; }
+    code { font-family: 'Consolas', monospace; background-color: #f0f4ff; padding: 1px 4px; border-radius: 3px; font-size: 0.88em; }
+    pre { background-color: #f0f4ff; padding: 8px; border-radius: 4px; overflow-x: auto; font-size: 0.84em; margin: 6px 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82em; margin: 6px 0; }
+    th { background-color: #e6f0ff; text-align: left; padding: 4px 6px; font-weight: 600; }
+    td { padding: 4px 6px; border-bottom: 1px solid #f0f4ff; }
+    blockquote { font-style: italic; margin: 8px 0; padding: 6px 10px; background: #f8fbff; border-left: 2px solid #1a5fb4; font-size: 0.88em; }
+
+    @media print {
+      body {
+        background: white;
+        padding: 0;
+      }
+      @page {
+        size: A4 landscape;
+        margin: 10mm;
+      }
+    }
+
+    @media print {
+      .container { column-gap: 12px; }
+      .block { box-shadow: none; }
+      code, pre, table { font-size: 0.78em; }
+      h1 { font-size: 1.4em; }
+      h2 { font-size: 1em; }
+    }
+  </style>
+<!-- mlcs-theme -->
+<link rel="stylesheet" href="../assets/theme.css?v=3">
+<script src="../assets/theme.js?v=3"></script>
+</head>
+<body>
+<div class="container">
+  <h1>🎛 Параметро-эффективное дообучение (LoRA, PEFT)</h1>
+  <div class="subtitle">📅 Ноябрь 2026</div>
+
+  <div class="block">
+    <h2>🔷 1. Суть: зачем дообучать не все веса</h2>
+
+<p>При <strong>полном дообучении</strong> (full fine-tuning) обновляются все параметры модели. Для каждого из них нужно хранить градиент и состояние оптимизатора (Adam держит два числа на параметр), поэтому памяти уходит в несколько раз больше, чем на сами веса. К тому же на каждую задачу получается отдельная полная копия модели.</p>
+<p><strong>PEFT</strong> (parameter-efficient fine-tuning) замораживает базовую модель и обучает небольшое число новых или выбранных параметров.</p>
+<ul>
+  <li><strong>LoRA:</strong> добавка низкого ранга к весовым матрицам</li>
+  <li><strong>Adapters, prefix tuning, prompt tuning:</strong> другие способы добавить обучаемую малую часть</li>
+  <li>результат — маленький файл адаптера (обычно доли процента от размера модели) вместо копии модели</li>
+</ul>
+  </div><!-- mlcs-visual:start --><div class="block mlcs-visual" id="vis-lora_peft-1"><h2>🖼 Слой с LoRA</h2><figure><svg viewBox="0 0 340 246" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Прямой проход слоя с LoRA"><defs><marker id="lp-l-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs><text x="170" y="14" class="mut" text-anchor="middle" style="font-size:10px">Прямой проход слоя с LoRA</text><rect class="c2" x="8" y="97" width="34" height="30" rx="6"/><text x="25.0" y="116.0" text-anchor="middle" style="font-size:11px">x</text><line class="ln" x1="42" y1="112" x2="54" y2="112"/><line class="ln" x1="54" y1="62" x2="54" y2="170"/><line class="ln" x1="54" y1="62" x2="80" y2="62" marker-end="url(#lp-l-a)"/><rect class="c6" x="80" y="40" width="120" height="44" rx="6"/><text x="140.0" y="58.5" text-anchor="middle" style="font-size:10px">W (заморожена)</text><text x="140.0" y="73.5" text-anchor="middle" style="font-size:10px">d_out × d_in</text><path class="ln" d="M200,62 H270 V100" fill="none" marker-end="url(#lp-l-a)"/><line class="ln" x1="54" y1="170" x2="76" y2="170" marker-end="url(#lp-l-a)"/><rect class="c1" x="76" y="150" width="76" height="40" rx="6"/><text x="114.0" y="166.5" text-anchor="middle" style="font-size:10px">A</text><text x="114.0" y="181.5" text-anchor="middle" style="font-size:10px">r × d_in</text><line class="ln" x1="152" y1="170" x2="176" y2="170" marker-end="url(#lp-l-a)"/><rect class="c3" x="176" y="150" width="76" height="40" rx="6"/><text x="214.0" y="166.5" text-anchor="middle" style="font-size:10px">B</text><text x="214.0" y="181.5" text-anchor="middle" style="font-size:10px">d_out × r</text><path class="ln" d="M252,170 H270 V124" fill="none" marker-end="url(#lp-l-a)"/><circle class="c4" cx="270" cy="112" r="12"/><text x="270" y="116" text-anchor="middle">+</text><line class="ln" x1="282" y1="112" x2="320" y2="112" marker-end="url(#lp-l-a)"/><text x="329" y="116" text-anchor="middle" style="font-size:11px">h</text><text x="284" y="148" class="mut" text-anchor="start" style="font-size:10px">× α/r</text><text x="164" y="208" class="mut" text-anchor="middle" style="font-size:10px">обучаются только A и B: r · (d_in + d_out) чисел</text><text x="170" y="232" class="mut" text-anchor="middle" style="font-size:10px">h = W·x + (α/r) · B·(A·x);  в начале B = 0</text></svg><figcaption>Заморожённая матрица W работает как прежде, рядом идёт обучаемая ветка: A сжимает вход до r чисел, B разворачивает обратно, результат умножается на α/r и складывается с выходом W. Поскольку B стартует с нулей, обучение начинается с исходной модели.</figcaption></figure></div><div class="block mlcs-visual" id="vis-lora_peft-2"><h2>🖼 Сколько параметров обучает LoRA</h2><figure><svg viewBox="0 0 340 232" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Доля обучаемых параметров при разных рангах LoRA"><defs><marker id="lp-b-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs><text x="170" y="16" class="mut" text-anchor="middle" style="font-size:10px">Доля обучаемых параметров одной матрицы 4096 × 4096</text><text x="10" y="50" text-anchor="start" style="font-size:11px">r = 4</text><rect class="c1" x="62" y="34" width="13.8" height="22" rx="3"/><text x="81.8" y="50" text-anchor="start" style="font-size:11px">0,20 %</text><text x="10" y="84" text-anchor="start" style="font-size:11px">r = 8</text><rect class="c1" x="62" y="68" width="27.5" height="22" rx="3"/><text x="95.5" y="84" text-anchor="start" style="font-size:11px">0,39 %</text><text x="10" y="118" text-anchor="start" style="font-size:11px">r = 16</text><rect class="c1" x="62" y="102" width="55.0" height="22" rx="3"/><text x="123.0" y="118" text-anchor="start" style="font-size:11px">0,78 %</text><text x="10" y="152" text-anchor="start" style="font-size:11px">r = 32</text><rect class="c1" x="62" y="136" width="110.0" height="22" rx="3"/><text x="178.0" y="152" text-anchor="start" style="font-size:11px">1,56 %</text><text x="10" y="186" text-anchor="start" style="font-size:11px">r = 64</text><rect class="c1" x="62" y="170" width="220.0" height="22" rx="3"/><text x="288.0" y="186" text-anchor="start" style="font-size:11px">3,1 %</text><text x="170" y="218" class="mut" text-anchor="middle" style="font-size:10px">доля = r · (d_in + d_out) / (d_in · d_out) = 2r / d</text></svg><figcaption>Для квадратной матрицы d × d доля обучаемых параметров равна 2r/d: при d = 4096 даже r = 64 даёт около 3 % от числа весов матрицы. Доля растёт линейно с рангом; общее число зависит ещё от того, сколько матриц адаптировано.</figcaption></figure></div><!-- mlcs-visual:end -->
+
+  <div class="block">
+    <h2>🔷 2. Идея LoRA</h2>
+
+<p>Вместо обновления матрицы W (d_out × d_in) учим добавку ранга не выше r:</p>
+<p><strong>W′ = W + (α / r) · B · A</strong>, где B — d_out × r, A — r × d_in, r ≪ min(d_in, d_out).</p>
+<ul>
+  <li>W заморожена; обучаются только A и B</li>
+  <li><strong>Инициализация:</strong> A — малые случайные числа (гауссовские), B — нули, поэтому в начале B·A = 0 и модель совпадает с исходной</li>
+  <li>прямой проход: h = W·x + (α / r)·B·(A·x) — сначала сжимаем x до r чисел, затем разворачиваем обратно</li>
+  <li>гипотеза: изменение весов при дообучении имеет низкий «внутренний» ранг</li>
+</ul>
+<pre><code>import numpy as np
+
+rng = np.random.default_rng(0)
+d_out, d_in, r, alpha = 6, 8, 2, 4
+W = rng.normal(size=(d_out, d_in))            # заморожена
+A = rng.normal(0, 0.02, size=(r, d_in))       # обучается
+B = np.zeros((d_out, r))                      # обучается, старт — нули
+
+def lora_forward(x):
+    return W @ x + (alpha / r) * (B @ (A @ x))
+
+x = rng.normal(size=d_in)
+print(np.allclose(lora_forward(x), W @ x))    # True: при B = 0 модель не изменилась</code></pre>
+  </div>
+
+  <div class="block">
+    <h2>🔷 3. Какие матрицы адаптируют</h2>
+
+<table>
+  <tr><th>Матрицы</th><th>Комментарий</th></tr>
+  <tr><td><strong>Wq, Wv</strong></td><td>вариант из исходной статьи: мало параметров, хорошее качество на многих задачах</td></tr>
+  <tr><td><strong>Wq, Wk, Wv, Wo</strong></td><td>все проекции внимания</td></tr>
+  <tr><td><strong>+ MLP (up, down, gate)</strong></td><td>сейчас часто адаптируют все линейные слои: больше ёмкости, больше параметров</td></tr>
+  <tr><td><strong>Эмбеддинги, нормы</strong></td><td>обычно не адаптируют (при добавлении новых токенов эмбеддинги приходится обучать)</td></tr>
+</table>
+<ul>
+  <li>больше адаптированных матриц при том же r — больше обучаемых параметров и обычно выше качество</li>
+  <li>выбор — компромисс «память и скорость против ёмкости»; проверяйте на валидации</li>
+</ul>
+  </div>
+
+  <div class="block">
+    <h2>🔷 4. Число обучаемых параметров</h2>
+
+<p>Для одной матрицы: <strong>r · (d_in + d_out)</strong> против d_in · d_out при полном обучении. Доля = r·(d_in + d_out) / (d_in·d_out); для квадратной матрицы d × d она равна 2r / d.</p>
+<p>Общее число — сумма по всем адаптированным матрицам всех слоёв.</p>
+<pre><code>def lora_params(d_in, d_out, r):
+    return r * (d_in + d_out)
+
+dim, rank, layers = 4096, 8, 32
+full = dim * dim
+lora = lora_params(dim, dim, rank)
+print(full, lora, f"{lora / full:.2%}")   # 16777216 65536 0.39%
+print(2 * layers * lora)                   # 4194304: Wq и Wv в 32 слоях</code></pre>
+  </div>
+
+  <div class="block">
+    <h2>🔷 5. Ранг r и множитель α</h2>
+
+<ul>
+  <li><strong>r</strong> — ёмкость добавки: ранг B·A не выше r; чем больше r, тем больше параметров и выразительность</li>
+  <li>типичные значения r — от 4 до 64; для простых задач хватает малых r, для сложных (новые знания, другой язык) нужен больший</li>
+  <li><strong>α</strong> масштабирует добавку множителем α / r; при смене r удобно держать α фиксированным, чтобы масштаб обновления не «уплывал»; часто берут α = r или α = 2r</li>
+  <li>скорость обучения для LoRA обычно выше, чем при полном дообучении</li>
+  <li>дополнительно используют dropout на входе адаптера, чтобы уменьшить переобучение на малых данных</li>
+</ul>
+<pre><code>B = rng.normal(0, 0.1, size=(d_out, r))        # как после обучения
+print(np.linalg.matrix_rank(B @ A))            # 2: ранг добавки не выше r</code></pre>
+  </div>
+
+  <div class="block">
+    <h2>🔷 6. Слияние адаптера</h2>
+
+<p>После обучения добавку можно вписать в веса: <strong>W′ = W + (α/r)·B·A</strong>. Матрица W′ имеет прежнюю форму, поэтому на инференсе нет ни лишних вычислений, ни задержки.</p>
+<ul>
+  <li><strong>Не сливают:</strong> когда нужно держать много адаптеров над одной базой и переключать их по запросу (по одному адаптеру на клиента или задачу)</li>
+  <li>слитую модель можно сохранить и отдавать как обычную; можно сложить несколько адаптеров, но результат нужно проверять</li>
+  <li>слияние в квантованные веса вносит ошибку округления — сначала сливают в весах с высокой точностью</li>
+</ul>
+<pre><code>W_merged = W + (alpha / r) * (B @ A)
+print(np.allclose(W_merged @ x, lora_forward(x)))   # True
+delta = (alpha / r) * (B @ A)                       # адаптер можно вычесть обратно
+print(np.allclose(W_merged - delta, W))             # True</code></pre>
+  </div>
+
+  <div class="block">
+    <h2>🔷 7. QLoRA</h2>
+
+<p><strong>QLoRA</strong> совмещает 4-битное квантование базовой модели с обучением LoRA-адаптеров: основа заморожена и хранится в сжатом виде, градиенты текут через неё к адаптерам, которые обучаются в 16-битной точности.</p>
+<ul>
+  <li>веса основы хранятся в 4 битах (формат NF4, рассчитанный на нормально распределённые веса), при вычислении распаковываются</li>
+  <li><strong>Double quantization:</strong> сами константы квантования тоже сжимают</li>
+  <li><strong>Paged optimizers:</strong> состояния оптимизатора выгружаются в память CPU при нехватке памяти GPU</li>
+  <li>цена — небольшая потеря точности основы и более медленные шаги из-за распаковки</li>
+</ul>
+<p>Ниже — упрощённая равномерная схема (не NF4), чтобы показать идею «хранить целые + масштаб».</p>
+<pre><code>def quant_absmax(w, bits=4):
+    levels = 2 ** (bits - 1) - 1                   # 7 уровней в каждую сторону
+    scale = np.abs(w).max() / levels
+    return np.round(w / scale).astype(np.int8), scale
+
+q, s = quant_absmax(W)
+W_deq = q * s                                      # распаковка на лету
+print(bool(np.abs(W - W_deq).max() &lt;= s / 2 + 1e-12))   # True: ошибка не больше полушага</code></pre>
+  </div>
+
+  <div class="block">
+    <h2>🔷 8. Другие методы PEFT</h2>
+
+<table>
+  <tr><th>Метод</th><th>Что обучается</th></tr>
+  <tr><td><strong>Adapters</strong></td><td>маленькие «бутылочные» блоки (сжатие → нелинейность → расширение) внутри слоёв с остаточной связью; на инференсе добавляют слои и задержку</td></tr>
+  <tr><td><strong>Prefix tuning</strong></td><td>обучаемые векторы, добавленные к ключам и значениям внимания в каждом слое</td></tr>
+  <tr><td><strong>Prompt tuning</strong></td><td>несколько обучаемых «мягких» эмбеддингов только на входе; параметров меньше всего, качество растёт с размером модели</td></tr>
+  <tr><td><strong>LoRA</strong></td><td>добавка низкого ранга к весам; сливается, без задержки</td></tr>
+</table>
+<ul>
+  <li>LoRA остаётся самым популярным: простая, не меняет архитектуру и сливается с основой</li>
+</ul>
+  </div>
+
+  <div class="block">
+    <h2>🔷 9. Полное дообучение или PEFT</h2>
+
+<ul>
+  <li><strong>PEFT (LoRA):</strong> мало данных или памяти, много задач на одной базе, нужно быстро экспериментировать, стиль и формат ответа, адаптация поведения</li>
+  <li><strong>Полное дообучение:</strong> много данных и вычислений, задача сильно отличается от предобучения, нужно максимальное качество или внедрение больших новых знаний</li>
+  <li>PEFT меньше «забывает» исходные способности: основа заморожена</li>
+  <li>сначала попробуйте промпт и RAG: новые факты дообучением усваиваются хуже, чем стиль и формат</li>
+  <li>на ограниченных данных разрыв по качеству между LoRA и полным дообучением обычно невелик; на больших и сложных задачах он может расти</li>
+</ul>
+  </div>
+
+  <div class="block">
+    <h2>🔷 10. Частые ошибки</h2>
+
+<ul>
+  <li>❌ Ожидать от LoRA усвоения большого объёма новых знаний вместо добавления их через RAG</li>
+  <li>❌ Брать слишком малый r и адаптировать только одну матрицу, а потом винить метод в недообучении</li>
+  <li>❌ Менять r, не пересматривая α и скорость обучения</li>
+  <li>❌ Сливать адаптер в уже квантованные веса и не сверять качество</li>
+  <li>❌ Забыть заморозить базу (тогда это не PEFT) или, наоборот, не включить обучение адаптеров</li>
+  <li>❌ Применять адаптер к другой версии базовой модели, чем та, на которой он обучался</li>
+</ul>
+<p><strong>Связанные темы:</strong> трансформеры (transformers), дообучение BERT (bert_finetuning), RLHF и DPO (rlhf_dpo).</p>
+<blockquote>
+«Не переписывай весь учебник — приклей к нему тонкую закладку-поправку. Закладку можно приклеить навсегда или менять под задачу».
+</blockquote>
+  </div>
+
+</div>
+</body>
+</html>

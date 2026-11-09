@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Выравнивание LLM (RLHF, DPO) — Cheatsheet — 3 колонки</title>
+  <style>
+    @media screen { body { font-family: -apple-system, sans-serif; color: #333; background: #fafcff; padding: 10px;
+        min-width: 900px;
+      } }
+        .container {
+      max-width: 100%;
+    }
+
+    /* Responsive columns: 3 columns on wide screens, fewer on narrow */
+    @media (min-width: 900px) {
+      .container {
+        column-count: 3;
+        column-gap: 20px;
+      }
+    }
+
+    @media (min-width: 600px) and (max-width: 899px) {
+      .container {
+        column-count: 2;
+        column-gap: 20px;
+      }
+    }
+
+    @media (max-width: 599px) {
+      .container {
+        column-count: 1;
+      }
+    }
+    .block { break-inside: avoid; margin-bottom: 1.2em; padding: 12px; background: white; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    h1 { font-size: 1.6em; font-weight: 700; color: #1a5fb4; text-align: center; margin: 0 0 8px; column-span: all; }
+    .subtitle { text-align: center; color: #666; font-size: 0.9em; margin-bottom: 12px; column-span: all; }
+    h2 { font-size: 1.15em; font-weight: 700; color: #1a5fb4; margin: 0 0 8px; padding-bottom: 4px; border-bottom: 1px solid #e0e7ff; }
+    p, ul, ol { font-size: 0.92em; margin: 0.6em 0; }
+    ul, ol { padding-left: 18px; }
+    code { font-family: 'Consolas', monospace; background-color: #f0f4ff; padding: 1px 4px; border-radius: 3px; font-size: 0.88em; }
+    pre { background-color: #f0f4ff; padding: 8px; border-radius: 4px; overflow-x: auto; font-size: 0.84em; margin: 6px 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82em; margin: 6px 0; }
+    th { background-color: #e6f0ff; text-align: left; padding: 4px 6px; font-weight: 600; }
+    td { padding: 4px 6px; border-bottom: 1px solid #f0f4ff; }
+    blockquote { font-style: italic; margin: 8px 0; padding: 6px 10px; background: #f8fbff; border-left: 2px solid #1a5fb4; font-size: 0.88em; }
+
+    @media print {
+      body {
+        background: white;
+        padding: 0;
+      }
+      @page {
+        size: A4 landscape;
+        margin: 10mm;
+      }
+    }
+
+    @media print {
+      .container { column-gap: 12px; }
+      .block { box-shadow: none; }
+      code, pre, table { font-size: 0.78em; }
+      h1 { font-size: 1.4em; }
+      h2 { font-size: 1em; }
+    }
+  </style>
+<!-- mlcs-theme -->
+<link rel="stylesheet" href="../assets/theme.css?v=3">
+<script src="../assets/theme.js?v=3"></script>
+</head>
+<body>
+<div class="container">
+  <h1>🧭 Выравнивание LLM (RLHF, DPO)</h1>
+  <div class="subtitle">📅 Ноябрь 2026</div>
+
+  <div class="block">
+    <h2>🔷 1. Суть: зачем выравнивать модель</h2>
+
+<p>Предобученная модель умеет продолжать текст, но не обязана быть полезной, честной и безопасной. <strong>Выравнивание</strong> (alignment) подгоняет поведение модели под человеческие предпочтения. Прямо задать «хорошо» функцией потерь трудно, зато людям легко <em>сравнить два ответа</em> и сказать, какой лучше.</p>
+<ul>
+  <li><strong>RLHF</strong> (reinforcement learning from human feedback): обучаем модель награды на сравнениях, затем оптимизируем политику (саму LLM) по этой награде</li>
+  <li><strong>DPO</strong> (direct preference optimization): те же пары предпочтений, но без отдельной модели награды и без RL — одна потеря на логарифмах вероятностей</li>
+</ul>
+  </div><!-- mlcs-visual:start --><div class="block mlcs-visual" id="vis-rlhf_dpo-1"><h2>🖼 От SFT к RLHF и DPO</h2><figure><svg viewBox="0 0 340 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Конвейер выравнивания: SFT, модель награды, PPO и DPO"><defs><marker id="rd-p-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs><text x="170" y="16" class="mut" text-anchor="middle" style="font-size:10px">Конвейер выравнивания LLM</text><rect class="c6" x="8" y="28" width="96" height="56" rx="6"/><text x="56.0" y="52.5" text-anchor="middle" style="font-size:10px">1. SFT</text><text x="56.0" y="67.5" text-anchor="middle" style="font-size:10px">демонстрации</text><rect class="c1" x="122" y="28" width="96" height="56" rx="6"/><text x="170.0" y="52.5" text-anchor="middle" style="font-size:10px">2. Награда</text><text x="170.0" y="67.5" text-anchor="middle" style="font-size:10px">пары y_w ≻ y_l</text><rect class="c3" x="236" y="28" width="96" height="56" rx="6"/><text x="284.0" y="52.5" text-anchor="middle" style="font-size:10px">3. PPO</text><text x="284.0" y="67.5" text-anchor="middle" style="font-size:10px">max r − β·KL</text><line class="ln" x1="104" y1="56" x2="122" y2="56" marker-end="url(#rd-p-a)"/><line class="ln" x1="218" y1="56" x2="236" y2="56" marker-end="url(#rd-p-a)"/><rect class="c5" x="236" y="118" width="96" height="44" rx="6"/><text x="284.0" y="136.5" text-anchor="middle" style="font-size:10px">π_ref</text><text x="284.0" y="151.5" text-anchor="middle" style="font-size:10px">(копия SFT)</text><line class="ln" x1="284" y1="118" x2="284" y2="84" marker-end="url(#rd-p-a)"/><text x="290" y="106" class="mut" text-anchor="start" style="font-size:9px">KL</text><path class="ln" d="M170,84 V194" fill="none" stroke-dasharray="4 3" marker-end="url(#rd-p-a)"/><text x="176" y="150" class="mut" text-anchor="start" style="font-size:9px">те же пары</text><rect class="c4" x="8" y="194" width="324" height="44" rx="6"/><text x="170.0" y="212.5" text-anchor="middle" style="font-size:10px">DPO: пары и π_ref напрямую,</text><text x="170.0" y="227.5" text-anchor="middle" style="font-size:10px">без модели награды и без PPO</text><line class="ln" x1="284" y1="162" x2="284" y2="194" stroke-dasharray="4 3" marker-end="url(#rd-p-a)"/></svg><figcaption>RLHF: SFT-модель, модель награды по парам предпочтений и RL-этап (PPO) с KL-штрафом относительно референса. DPO использует те же пары и референс, но обучает политику одной потерей, без модели награды и RL.</figcaption></figure></div><div class="block mlcs-visual" id="vis-rlhf_dpo-2"><h2>🖼 Потеря DPO</h2><figure><svg viewBox="0 0 340 238" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="График потери DPO в зависимости от разности неявных наград"><defs><marker id="rd-c-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs><text x="170" y="14" class="mut" text-anchor="middle" style="font-size:10px">Потеря DPO для одной пары как функция z</text><line class="ln" x1="40" y1="22" x2="40" y2="190"/><line class="ln" x1="40" y1="190" x2="320" y2="190"/><line class="ln" x1="37" y1="190" x2="40" y2="190"/><text x="34" y="194" class="mut" text-anchor="end" style="font-size:9px">0</text><line class="ln" x1="37" y1="150" x2="40" y2="150"/><text x="34" y="154" class="mut" text-anchor="end" style="font-size:9px">1</text><line class="ln" x1="37" y1="110" x2="40" y2="110"/><text x="34" y="114" class="mut" text-anchor="end" style="font-size:9px">2</text><line class="ln" x1="37" y1="70" x2="40" y2="70"/><text x="34" y="74" class="mut" text-anchor="end" style="font-size:9px">3</text><line class="ln" x1="37" y1="30" x2="40" y2="30"/><text x="34" y="34" class="mut" text-anchor="end" style="font-size:9px">4</text><line class="ln" x1="40" y1="190" x2="40" y2="193"/><text x="40" y="205" class="mut" text-anchor="middle" style="font-size:9px">-4</text><line class="ln" x1="110" y1="190" x2="110" y2="193"/><text x="110" y="205" class="mut" text-anchor="middle" style="font-size:9px">-2</text><line class="ln" x1="180" y1="190" x2="180" y2="193"/><text x="180" y="205" class="mut" text-anchor="middle" style="font-size:9px">0</text><line class="ln" x1="250" y1="190" x2="250" y2="193"/><text x="250" y="205" class="mut" text-anchor="middle" style="font-size:9px">2</text><line class="ln" x1="320" y1="190" x2="320" y2="193"/><text x="320" y="205" class="mut" text-anchor="middle" style="font-size:9px">4</text><polyline class="ln s1" fill="none" points="40.0,29.3 43.5,33.2 47.0,37.1 50.5,41.0 54.0,44.9 57.5,48.8 61.0,52.7 64.5,56.6 68.0,60.4 71.5,64.2 75.0,68.1 78.5,71.9 82.0,75.6 85.5,79.4 89.0,83.1 92.5,86.8 96.0,90.5 99.5,94.2 103.0,97.8 106.5,101.4 110.0,104.9 113.5,108.4 117.0,111.9 120.5,115.3 124.0,118.6 127.5,121.9 131.0,125.2 134.5,128.4 138.0,131.5 141.5,134.5 145.0,137.5 148.5,140.4 152.0,143.2 155.5,145.9 159.0,148.5 162.5,151.0 166.0,153.5 169.5,155.8 173.0,158.1 176.5,160.2 180.0,162.3 183.5,164.2 187.0,166.1 190.5,167.8 194.0,169.5 197.5,171.0 201.0,172.5 204.5,173.9 208.0,175.2 211.5,176.4 215.0,177.5 218.5,178.5 222.0,179.5 225.5,180.4 229.0,181.2 232.5,181.9 236.0,182.6 239.5,183.3 243.0,183.9 246.5,184.4 250.0,184.9 253.5,185.4 257.0,185.8 260.5,186.2 264.0,186.5 267.5,186.8 271.0,187.1 274.5,187.4 278.0,187.6 281.5,187.9 285.0,188.1 288.5,188.2 292.0,188.4 295.5,188.6 299.0,188.7 302.5,188.8 306.0,188.9 309.5,189.0 313.0,189.1 316.5,189.2 320.0,189.3"/><circle class="t4" cx="180" cy="162.3" r="4"/><text x="318" y="40" class="mut" text-anchor="end" style="font-size:9px">z &gt; 0: пара ранжирована верно, потеря мала</text><text x="318" y="54" class="mut" text-anchor="end" style="font-size:9px">z &lt; 0: потеря растёт почти линейно</text><text x="188" y="156" class="mut" text-anchor="start" style="font-size:9px">z = 0: ln 2 ≈ 0,69</text><text x="170" y="228" class="mut" text-anchor="middle" style="font-size:10px">z = β · (лог-отношение для y_w − для y_l)</text></svg><figcaption>Потеря −log σ(z) для одной пары. В начале политика равна референсу, z = 0 и потеря равна ln 2. Когда политика повышает вероятность выбранного ответа и понижает отвергнутого (относительно референса), z растёт, а потеря падает.</figcaption></figure></div><!-- mlcs-visual:end -->
+
+  <div class="block">
+    <h2>🔷 2. Конвейер RLHF</h2>
+
+<ol>
+  <li><strong>SFT</strong> (supervised fine-tuning): дообучение на демонстрациях «запрос → хороший ответ»; получаем π_SFT</li>
+  <li><strong>Модель награды</strong> (reward model, RM): по парам «выбранный y_w / отвергнутый y_l» учим r(x, y), выдающую число</li>
+  <li><strong>RL (обычно PPO):</strong> политика π генерирует ответы, RM их оценивает, π обновляется так, чтобы награда росла, но модель не уходила далеко от референса π_ref (обычно копия π_SFT)</li>
+</ol>
+<p>Почти всегда сначала нужен SFT: и RL, и DPO стартуют от модели, которая уже умеет отвечать в нужном формате.</p>
+  </div>
+
+  <div class="block">
+    <h2>🔷 3. Модель награды: Bradley–Terry</h2>
+
+<p>Вероятность того, что y_w лучше y_l, моделируют через разность наград:</p>
+<p><strong>P(y_w ≻ y_l | x) = σ(r(x, y_w) − r(x, y_l))</strong>, потеря RM = −log σ(r_w − r_l).</p>
+<ul>
+  <li>абсолютное значение награды не важно — только разности внутри пары</li>
+  <li>обычно RM — это та же LLM с «головой», выдающей число вместо слов</li>
+  <li>метрика RM — <strong>точность на отложенных парах</strong>: доля пар, где r_w &gt; r_l; из-за шума разметки потолок заметно ниже 100%</li>
+</ul>
+<pre><code>import numpy as np
+
+def log_sigmoid(z):
+    return -np.logaddexp(0.0, -z)                 # устойчивый log σ(z)
+
+def rm_loss(r_w, r_l):
+    d = np.asarray(r_w) - np.asarray(r_l)
+    return float(-log_sigmoid(d).mean())
+
+r_w, r_l = np.array([2.0, 0.5]), np.array([0.0, 1.0])
+print(round(rm_loss(r_w, r_l), 4))                # 0.5505
+print(float((r_w &gt; r_l).mean()))                  # 0.5: точность пар</code></pre>
+  </div>
+
+  <div class="block">
+    <h2>🔷 4. PPO со штрафом KL</h2>
+
+<p>Цель RL-этапа: <strong>max E[ r(x, y) ] − β · KL(π ‖ π_ref)</strong>.</p>
+<ul>
+  <li>KL-штраф удерживает политику рядом с референсом: без него модель быстро найдёт «странные» ответы, на которых RM ошибочно завышает награду</li>
+  <li>на практике штраф вычитают из награды по токенам: r_t = −β·(log π − log π_ref) на каждом токене, а RM-награда прибавляется в конце ответа</li>
+  <li>PPO — алгоритм градиента политики с ограничением шага (clip); нужны ещё критик (оценка ценности) и несколько моделей в памяти: π, π_ref, RM, критик</li>
+  <li>β: больше — осторожнее и ближе к референсу, меньше — сильнее оптимизация награды</li>
+</ul>
+<pre><code>def shaped_reward(r, logp, logp_ref, beta=0.1):
+    """Награда ответа минус KL-штраф (оценка по одному сэмплу)."""
+    return r - beta * (logp - logp_ref)
+
+# ответ, который политика полюбила сильнее референса, «дороже» по штрафу
+print(round(shaped_reward(1.0, logp=-5.0, logp_ref=-9.0), 2))   # 0.6
+print(round(shaped_reward(1.0, logp=-9.0, logp_ref=-9.0), 2))   # 1.0</code></pre>
+  </div>
+
+  <div class="block">
+    <h2>🔷 5. DPO: потеря на лог-отношениях</h2>
+
+<p>Оказывается, оптимум RL-задачи с KL-штрафом выражается через сами политики, поэтому RM можно «спрятать» внутрь модели. Потеря DPO на паре (x, y_w, y_l):</p>
+<p><strong>L = −log σ( β · [ (log π(y_w|x) − log π_ref(y_w|x)) − (log π(y_l|x) − log π_ref(y_l|x)) ] )</strong></p>
+<ul>
+  <li>величина β·log(π / π_ref) играет роль «неявной награды» ответа</li>
+  <li>потеря подталкивает политику повысить вероятность y_w и понизить y_l <em>относительно референса</em></li>
+  <li>в начале π = π_ref, margin = 0 и L = ln 2 ≈ 0.693</li>
+  <li>нужны логвероятности ответов (сумма по токенам) от π (с градиентом) и от π_ref (без градиента, их можно посчитать заранее)</li>
+  <li>β — «жёсткость» привязки к референсу, как в RLHF (типичные значения порядка 0.1)</li>
+</ul>
+<pre><code>def dpo_loss(lp_w, lp_l, ref_w, ref_l, beta=0.1):
+    margin = beta * ((lp_w - ref_w) - (lp_l - ref_l))
+    return float(-log_sigmoid(margin).mean())
+
+lp_w, lp_l = np.array([-9.0, -10.0]), np.array([-12.0, -11.0])    # политика после шагов
+ref_w, ref_l = np.array([-11.0, -11.0]), np.array([-10.0, -10.0]) # референс
+print(round(dpo_loss(ref_w, ref_l, ref_w, ref_l), 4))   # 0.6931: политика = референс
+print(round(dpo_loss(lp_w, lp_l, ref_w, ref_l), 4))     # 0.5556: y_w стал вероятнее, y_l — реже</code></pre>
+  </div>
+
+  <div class="block">
+    <h2>🔷 6. RLHF или DPO</h2>
+
+<table>
+  <tr><th></th><th>RLHF (PPO)</th><th>DPO</th></tr>
+  <tr><td><strong>Модели в памяти</strong></td><td>π, π_ref, RM, критик</td><td>π и π_ref</td></tr>
+  <tr><td><strong>Данные</strong></td><td>пары для RM; затем запросы, ответы генерируются онлайн</td><td>фиксированный набор пар (офлайн)</td></tr>
+  <tr><td><strong>Стабильность</strong></td><td>капризна, много гиперпараметров</td><td>проще, похожа на обычное дообучение</td></tr>
+  <tr><td><strong>Гибкость</strong></td><td>можно оптимизировать любую награду, в том числе проверяемую (тесты, ответ задачи)</td><td>привязана к имеющимся парам; чувствительна к их качеству</td></tr>
+</table>
+<ul>
+  <li>DPO — простой старт; онлайн-RL выигрывает, когда есть надёжная проверяемая награда или нужно исследовать новые ответы</li>
+  <li>на практике встречаются и смеси: итеративный DPO, который периодически собирает новые пары от текущей политики</li>
+</ul>
+  </div>
+
+  <div class="block">
+    <h2>🔷 7. RLAIF: обратная связь от ИИ</h2>
+
+<p>Разметка людьми дорога и медленна. <strong>RLAIF</strong> заменяет часть разметки <em>другой моделью</em>: «судья» сравнивает ответы по заданным принципам (например, по списку правил — «конституции»), а полученные пары идут в RM или DPO.</p>
+<ul>
+  <li>плюсы: дёшево, масштабируется, принципы явно записаны</li>
+  <li>минусы: смещения судьи копируются в модель (длина, стиль, самоодобрение); нужна выборочная проверка людьми</li>
+  <li>часто делают гибрид: люди размечают сложное и спорное, ИИ — остальное</li>
+</ul>
+  </div>
+
+  <div class="block">
+    <h2>🔷 8. Reward hacking</h2>
+
+<p><strong>Reward hacking</strong> — политика находит способы получить высокую награду, не делая задачу лучше: RM лишь <em>приближение</em> к предпочтениям, а при сильной оптимизации действует закон Гудхарта («мера, ставшая целью, перестаёт быть хорошей мерой»).</p>
+<ul>
+  <li>типичные проявления: избыточная длина, льстивое согласие с пользователем, уверенный тон без фактов, форматирование ради вида</li>
+  <li><strong>Защиты:</strong> KL-штраф, ансамбль RM, ограничение числа шагов оптимизации, обновление RM на свежих ответах политики, штраф за длину, проверка людьми и независимыми оценками</li>
+  <li>признак: награда RM растёт, а оценки людей или независимой метрики перестают расти или падают</li>
+</ul>
+<pre><code>lengths = np.array([10, 20, 40, 80, 160])
+proxy = 0.02 * lengths                                 # RM-награда, любящая длину
+true = 1.0 - ((lengths - 40) / 80) ** 2                # «настоящее» качество
+print(lengths[proxy.argmax()], lengths[true.argmax()])  # 160 40</code></pre>
+  </div>
+
+  <div class="block">
+    <h2>🔷 9. Когда что использовать</h2>
+
+<ul>
+  <li><strong>Достаточно SFT:</strong> нужен формат или стиль, есть хорошие демонстрации</li>
+  <li><strong>DPO:</strong> есть пары предпочтений («лучше / хуже»), хочется простого и стабильного обучения</li>
+  <li><strong>PPO-подобный RL:</strong> есть надёжная награда (проверка кода, математики) или нужна оптимизация онлайн</li>
+  <li><strong>RLAIF:</strong> разметки людей мало, а принципы можно записать словами</li>
+  <li>всегда держите отложенную оценку, не используемую при обучении, и смотрите примеры ответов глазами</li>
+</ul>
+  </div>
+
+  <div class="block">
+    <h2>🔷 10. Частые ошибки</h2>
+
+<ul>
+  <li>❌ Пропустить SFT и сразу обучать DPO или RL на сырой модели</li>
+  <li>❌ Брать референс не ту модель, от которой стартует политика (тогда KL и лог-отношения теряют смысл)</li>
+  <li>❌ Ставить β слишком малым: политика «уезжает» от референса и ломает язык; слишком большим: обучение почти не меняет модель</li>
+  <li>❌ Считать логвероятность ответа вместе с токенами запроса или усреднять по-разному для политики и референса</li>
+  <li>❌ Судить по росту награды RM, не глядя на независимые оценки</li>
+  <li>❌ Обучать на шумных или смещённых парах (например, «выбранный ответ всегда длиннее»)</li>
+</ul>
+<p><strong>Связанные темы:</strong> LoRA и PEFT (lora_peft), PPO (ppo_reinforcement_learning), структурированный вывод (structured_output).</p>
+<blockquote>
+«Людям проще сказать, какой из двух ответов лучше, чем описать идеальный ответ. RLHF и DPO превращают эти сравнения в обучение».
+</blockquote>
+  </div>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "title": "Собери своего агента: ReAct без LLM",
+  "path": 4,
+  "metric": "accuracy",
+  "higher_is_better": true,
+  "id": "id",
+  "target": "answer",
+  "prediction": "answer",
+  "thresholds": {
+    "baseline": 0.117,
+    "good": 0.553,
+    "excellent": 0.99
+  },
+  "answer_type": "text"
+}

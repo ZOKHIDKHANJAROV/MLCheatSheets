@@ -451,7 +451,7 @@ class TransformerBlock(nn.Module):
   <div class="block">
     <h2>🔷 13. Проблема исчезающего градиента</h2>
     <p><strong>Проблема</strong>: в глубоких сетях с sigmoid/tanh градиенты становятся очень малыми</p>
-    <p><strong>Почему</strong>: производная sigmoid/tanh ≤ 0.25, при умножении через слои → 0</p>
+    <p><strong>Почему</strong>: производная sigmoid ≤ 0.25 (у tanh ≤ 1, но она тоже ≈ 0 в насыщении), при умножении через слои → 0</p>
     <p><strong>Решение</strong>:</p>
     <ul>
       <li>Используйте ReLU/GELU/Swish</li>

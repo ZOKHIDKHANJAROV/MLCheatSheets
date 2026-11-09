@@ -24,6 +24,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from agent_project_data import BRIEF as AGENT_BRIEF, SOLUTION as AGENT_SOLUTION, agent_data, baseline_agent
+from check_mini_project import norm_answer
+
 ROOT = Path(__file__).resolve().parent.parent
 PROJECTS = ROOT / "projects"
 
@@ -400,6 +404,16 @@ PROJECT_LIST = [
                 return pd.DataFrame({'id': test['id'], 'sales': (gb.predict(Xt) * trend_t).round(1)})
         """,
     },
+    {
+        "name": "agent_builder",
+        "path": 4,
+        "title": "Собери своего агента: ReAct без LLM",
+        "data": agent_data,
+        "target": "answer", "pred": "answer", "metric": "accuracy", "higher": True, "text": True,
+        "baseline": baseline_agent,
+        "brief": AGENT_BRIEF,
+        "solution": AGENT_SOLUTION,
+    },
 ]
 
 
@@ -430,7 +444,13 @@ def fmt(v, kind):
 def build(p, seed):
     folder = PROJECTS / p["name"]
     folder.mkdir(parents=True, exist_ok=True)
-    train, test = p["data"](np.random.default_rng(seed))
+    result = p["data"](np.random.default_rng(seed))
+    train, test = result[:2]
+    for fname, content in (result[2].items() if len(result) > 2 else []):      # дополнительные файлы проекта
+        if isinstance(content, str):
+            (folder / fname).write_text(content, encoding="utf-8")
+        else:
+            content.to_csv(folder / fname, index=False)
     train.to_csv(folder / "train.csv", index=False)
     test.drop(columns=[p["target"]]).to_csv(folder / "test.csv", index=False)
     test[["id", p["target"]]].to_csv(folder / "answer.csv", index=False)
@@ -441,12 +461,14 @@ def build(p, seed):
     run = subprocess.run([sys.executable, "solution.py"], cwd=folder, capture_output=True, text=True, encoding="utf-8", env=env)
     if run.returncode != 0:
         raise SystemExit(run.stderr)
-    ref_pred = pd.read_csv(folder / "solution_predictions.csv")
+    ref_pred = pd.read_csv(folder / "solution_predictions.csv", dtype=str if p.get("text") else None, keep_default_na=False)
     (folder / "solution_predictions.csv").unlink()
 
-    y = test[p["target"]].to_numpy()
-    ref = metric(p["metric"], y, ref_pred[p["pred"]].to_numpy(), p.get("cost"))
-    base = metric(p["metric"], y, p["baseline"](train, test), p.get("cost"))
+    y, ref_values, base_values = test[p["target"]].to_numpy(), ref_pred[p["pred"]].to_numpy(), p["baseline"](train, test)
+    if p.get("text"):                                  # текстовые ответы сравниваем после нормализации чисел
+        y, ref_values, base_values = (np.array([norm_answer(v) for v in a]) for a in (y, ref_values, base_values))
+    ref = metric(p["metric"], y, ref_values, p.get("cost"))
+    base = metric(p["metric"], y, base_values, p.get("cost"))
     # «отлично» — немного хуже эталона, «хорошо» — посередине между бейзлайном и «отлично»
     exc = ref - 0.01 * abs(ref) if p["higher"] else ref * 1.03
     good = (base + exc) / 2
@@ -455,6 +477,8 @@ def build(p, seed):
 
     config = {"title": p["title"], "path": p["path"], "metric": p["metric"], "higher_is_better": p["higher"],
               "id": "id", "target": p["target"], "prediction": p["pred"], "thresholds": thresholds}
+    if p.get("text"):
+        config["answer_type"] = "text"
     if p.get("cost"):
         config["cost"] = p["cost"]
     (folder / "project.json").write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

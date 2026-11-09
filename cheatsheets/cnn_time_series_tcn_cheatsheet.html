@@ -232,7 +232,7 @@
     <pre><code>Input → [Dilated Conv] → [Residual] → Output
 
 Dilation rates: 1, 2, 4, 8, 16...
-Receptive field = 2^n * kernel_size</code></pre>
+Receptive field = 1 + (kernel_size - 1) * (2^n - 1)   # n слоёв, 1 свёртка на слой</code></pre>
     <p><strong>Пример:</strong></p>
     <pre><code>Kernel=3, Dilations=[1,2,4,8]
 Receptive field = 31 timesteps</code></pre>
@@ -246,9 +246,10 @@ import torch.nn as nn
 class TCNBlock(nn.Module):
     def __init__(self, in_channels, out_channels, kernel_size, dilation):
         super().__init__()
+        self.pad = (kernel_size - 1) * dilation  # каузальный padding
         self.conv = nn.Conv1d(
             in_channels, out_channels,
-            kernel_size, padding='same',
+            kernel_size, padding=self.pad,
             dilation=dilation
         )
         self.bn = nn.BatchNorm1d(out_channels)
@@ -256,7 +257,7 @@ class TCNBlock(nn.Module):
         self.dropout = nn.Dropout(0.2)
     
     def forward(self, x):
-        out = self.conv(x)
+        out = self.conv(x)[:, :, :-self.pad]  # обрезаем «будущее»
         out = self.bn(out)
         out = self.relu(out)
         out = self.dropout(out)
@@ -310,7 +311,7 @@ def causal_forward(x):
     <pre><code>class ResidualTCN(nn.Module):
     def __init__(self, channels):
         super().__init__()
-        self.tcn = TCNBlock(channels, channels)
+        self.tcn = TCNBlock(channels, channels, kernel_size=3, dilation=1)
         self.residual = nn.Conv1d(channels, channels, 1)
     
     def forward(self, x):

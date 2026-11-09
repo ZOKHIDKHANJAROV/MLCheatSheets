@@ -285,7 +285,7 @@ d_k = размерность ключа</code></pre>
       <tr><td><strong>T5</strong></td><td>2019</td><td>Text-to-text framework</td></tr>
       <tr><td><strong>RoBERTa</strong></td><td>2019</td><td>Улучшенный BERT</td></tr>
       <tr><td><strong>ALBERT</strong></td><td>2019</td><td>Легкий BERT</td></tr>
-      <tr><td><strong>DistilBERT</strong></td><td>2019</td><td>60% быстрее, 95% точности</td></tr>
+      <tr><td><strong>DistilBERT</strong></td><td>2019</td><td>60% быстрее, 97% качества</td></tr>
     </table>
   </div>
 
@@ -363,7 +363,8 @@ result = generator(
     "Once upon a time",
     max_length=50,
     num_return_sequences=1,
-    temperature=0.7
+    temperature=0.7,
+    do_sample=True  # без него temperature игнорируется
 )
 
 print(result[0]['generated_text'])
