@@ -37,10 +37,27 @@ SETUP = """
 import pandas as pd
 import numpy as np
 
-df = pd.read_csv('input.csv')
+df = pd.read_csv('input.csv'{options})
 print(df.shape)
 df.head()
 """
+
+# Служебные файлы папки упражнения; всё остальное с этими расширениями — дополнительные данные задачи
+SERVICE = {"input.csv", "my_answer.csv"}
+DATA_SUFFIXES = {".csv", ".json", ".jsonl", ".txt", ".npy", ".npz"}
+
+
+def setup_cell(folder, task):
+    """Стартовая ячейка: параметры чтения берём из условия, дополнительные файлы данных перечисляем."""
+    options = ""
+    if "keep_default_na=False" in task:               # условие требует сохранить пустые поля пустыми строками
+        options = ", dtype=str, keep_default_na=False" if "dtype=str, keep_default_na=False" in task else ", keep_default_na=False"
+    text = SETUP.format(options=options)
+    extra = sorted(f.name for f in folder.iterdir()
+                   if f.is_file() and f.suffix in DATA_SUFFIXES and f.name not in SERVICE)
+    if extra:
+        text += "\n# Дополнительные файлы данных в этой папке (как их читать — в условии): " + ", ".join(extra) + "\n"
+    return text
 
 SOLUTION = """
 # Ваше решение. Итог запишите в DataFrame `result` — в формате, описанном в задании.
@@ -68,7 +85,7 @@ def notebook(folder):
     cells = [
         md(task),
         md("## Данные"),
-        code(SETUP),
+        code(setup_cell(folder, task)),
         md("## Решение"),
         code(SOLUTION),
         md("## Проверка"),

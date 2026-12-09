@@ -129,7 +129,7 @@
 {"jsonrpc": "2.0", "method": "notifications/initialized"}
 
 # ошибка: error с code и message
-{"jsonrpc": "2.0", "id": 3, "error": {"code": -32602, "message": "..."}}</code></pre>    <p>Ответ связывается с запросом по <code>id</code>. Сообщение без <code>id</code> — уведомление.</p>
+{"jsonrpc": "2.0", "id": 3, "error": {"code": -32602, "message": "..."}}</code></pre>    <p>Ответ связывается с запросом по <code>id</code>. Сообщение без <code>id</code> — уведомление. Ошибка выполнения инструмента возвращается в <code>result</code> с <code>isError: true</code>, а JSON-RPC <code>error</code> — для ошибок протокола (неизвестный метод, неверные параметры).</p>
   </div>
 
   <div class="block">

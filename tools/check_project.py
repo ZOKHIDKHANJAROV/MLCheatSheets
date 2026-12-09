@@ -281,7 +281,8 @@ def check_tests():
     import ast
     from build_portal import parse_tests, split_test, parse_lectures
     tests, errs = parse_tests()
-    warns, longest, total = [], 0, 0
+    warns, longest, shortest, total = [], 0, 0, 0
+    by_file = {}      # файл → [вопросов с одним верным, из них верный строго самый короткий]
     for md in sorted((ROOT / "tests").glob("*.md")):
         if md.name.lower() == "readme.md":
             continue
@@ -303,6 +304,16 @@ def check_tests():
             if len(right) == 1 and len(q["opts"]) >= 4:
                 total += 1
                 longest += len(right[0]) == max(len(t) for t, _ in q["opts"])
+                short = len(right[0]) < min(len(t) for t, ok in q["opts"] if not ok)
+                shortest += short
+                stat = by_file.setdefault(md.name, [0, 0])
+                stat[0] += 1
+                stat[1] += short
+    if total and shortest / total > 0.40:
+        warns.append(f"верный вариант самый короткий в {shortest} из {total} вопросов ({100 * shortest // total}%) — ответ выдаёт длина, выровняйте варианты")
+    lopsided = sorted(name for name, (n, k) in by_file.items() if n >= 4 and k == n)
+    if lopsided:
+        warns.append(f"во всех вопросах верный вариант самый короткий — {len(lopsided)} тест(ов): {', '.join(lopsided[:6])}")
     if total and longest / total > 0.45:
         warns.append(f"верный вариант самый длинный в {longest} из {total} вопросов ({100 * longest // total}%) — ответ выдаёт длина, выровняйте варианты")
     lectures, _ = parse_lectures()

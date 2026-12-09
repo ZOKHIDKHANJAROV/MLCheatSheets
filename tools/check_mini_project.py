@@ -73,6 +73,9 @@ def evaluate(folder, predictions):
     for col in (cfg["id"], cfg["prediction"]):
         if col not in pred.columns:
             problems.append(f"нет колонки «{col}» (есть: {list(pred.columns)})")
+    duplicates = int(pred[cfg["id"]].duplicated().sum()) if cfg["id"] in pred.columns else 0
+    if duplicates:                                # иначе повтор верных id завышал бы метрику
+        problems.append(f"{duplicates} повторяющихся id — на каждый объект нужен ровно один прогноз")
     if problems:
         return None, problems
     if text:

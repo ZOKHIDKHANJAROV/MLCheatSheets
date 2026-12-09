@@ -133,18 +133,32 @@ def agent_data(rng):
 
     makers = [q_city, q_price, q_units, q_revenue, q_avg, q_max, q_top_in_city, q_spend, q_order_city, q_returned, q_diff]
     weights = np.array([1, 1, 1.3, 1.2, 0.7, 0.8, 1.2, 1.5, 1.2, 1.1, 0.6])
+    # Дедупликация по цепочке steps: она однозначно задаёт пару «тип вопроса + сущность», поэтому две формулировки
+    # одного и того же вопроса (перефразировка) не могут оказаться одна в train, а другая в test.
     items, seen = [], set()
     for _ in range(100000):
         if len(items) == 180:
             break
-        r = makers[rng.choice(len(makers), p=weights / weights.sum())]()
-        if r is None or r[0] in seen:
+        k = rng.choice(len(makers), p=weights / weights.sum())
+        r = makers[k]()
+        if r is None or r[2] in seen:
             continue
-        seen.add(r[0])
-        items.append(r)
-    df = pd.DataFrame(items, columns=["question", "answer", "steps"])
+        seen.add(r[2])
+        items.append((*r, k))
+    df = pd.DataFrame(items, columns=["question", "answer", "steps", "kind"])
+    # Разбиение 120/60 по типам вопросов (треть каждого типа — в test, остатки — по наибольшей дробной части),
+    # чтобы типы с малым числом сущностей (4 категории) были и в train, и в test.
+    counts = df.kind.value_counts().sort_index()
+    quota = (counts // 3).astype(int)
+    for k in (counts % 3).sort_values(ascending=False, kind="stable").index[:60 - int(quota.sum())]:
+        quota[k] += 1
+    in_test = np.zeros(len(df), dtype=bool)
+    for k, n in quota.items():
+        in_test[rng.permutation(np.flatnonzero(df.kind.to_numpy() == k))[:n]] = True
+    df = pd.concat([df[~in_test], df[in_test]], ignore_index=True).drop(columns="kind")
     df.insert(0, "id", np.arange(1, len(df) + 1))
-    train, test = df.iloc[:120].copy(), df.iloc[120:]
+    # steps — эталонная цепочка инструментов: это подсказка, она остаётся только в train
+    train, test = df.iloc[:120].copy(), df.iloc[120:].drop(columns="steps")
     extra = {"customers.csv": customers, "products.csv": products, "orders.csv": orders, "tools_api.py": TOOLS_API}
     return train, test, extra
 
@@ -273,7 +287,8 @@ BRIEF = """
     - `orders.csv` — заказы: `order_id, customer_id, product_id, qty, status` (320 строк; `status` — `paid` или `returned`).
     - `train.csv` — 120 вопросов: `id, question, answer, steps`. В `steps` — эталонная цепочка вызовов инструментов:
       это **примеры для вас**, смотрите, как вопрос разбирается на шаги.
-    - `test.csv` — 60 вопросов без ответов: `id, question`. Вопросы тех же типов, но про другие сущности.
+    - `test.csv` — 60 вопросов без ответов: `id, question`. Вопросы тех же типов, но пара «тип вопроса + сущность»
+      в `test` всегда новая: ни один тестовый вопрос не повторяет и не перефразирует вопрос из `train`.
     - `tools_api.py` — инструменты агента (менять не нужно).
 
     ## Инструменты (`tools_api.py`)
@@ -281,11 +296,11 @@ BRIEF = """
     | Функция | Что делает |
     |---|---|
     | `get_table(name)` | таблица `customers` / `products` / `orders` целиком |
-    | `lookup(table, key_col, key_value, column)` | значение колонки в строке, где `key_col == key_value` (нет строки — `KeyError`) |
+    | `lookup(table, key_col, key_value, column)` | значение колонки в строке, где `key_col == key_value`; `table` — имя таблицы (строка), нет строки — `KeyError` |
     | `filter_rows(df, column, op, value)` | строки, где `column op value`; `op` — `==`, `!=`, `>`, `<`, `>=`, `<=` |
     | `join(left, right, on)` | соединение двух таблиц по колонке |
     | `add_column(df, new, expr)` | новая колонка по выражению, например `'qty * price'` |
-    | `aggregate(df, column, how)` | `sum`, `mean`, `max`, `min`, `count` по колонке |
+    | `aggregate(df, column, how)` | `sum`, `mean`, `max`, `min`, `count` по колонке (пустая таблица: `sum` и `count` дают 0, остальные — `ValueError`) |
     | `group_aggregate(df, by, column, how)` | то же по группам (сумма выручки по клиентам) |
     | `top_by(df, column, label_column, largest=True)` | значение `label_column` в строке с максимумом (минимумом) `column` |
     | `calc(expression)` | безопасный калькулятор: `+ - * /` и скобки |
@@ -315,14 +330,15 @@ BRIEF = """
     Метрика — **accuracy по точному совпадению**. Формат ответа строгий:
 
     - текст (город, имя клиента, товар) — как в таблицах, без кавычек и лишних пробелов;
-    - целые числа — без точки (`1250`), дробные — округлённые до двух знаков (`312.50`); `format_answer` делает это за вас;
+    - целые числа — без точки (`1250`), дробные — округлённые до двух знаков (`312.50`); `format_answer` делает это за вас
+      (при проверке числа сравниваются как числа: `312.5` и `312.50` равны);
     - без единиц измерения и пояснений: только значение.
 
     ## Подсказки
 
     - Начните с самых простых типов (город клиента, цена товара) и добавляйте по одному типу, проверяя accuracy на train.
     - Удобная структура: список пар «шаблон → обработчик» и `re.fullmatch`; обработчики вызывают инструменты через функцию, которая пишет трассу.
-    - Самый частый ответ в train даёт почти нулевую accuracy — это и есть бейзлайн. Агент, разобравший все типы, ошибается редко.
+    - Самый частый ответ в train даёт accuracy около 0.10 — это и есть бейзлайн. Агент, разобравший все типы, ошибается редко.
     - Двухшаговые вопросы: `lookup` → `filter_rows` → `join` → `add_column('revenue', 'qty * price')` → `aggregate`.
     - Не нашлось — не угадывайте: честный пропуск лучше выдуманного ответа (так себя ведут надёжные агенты).
 """

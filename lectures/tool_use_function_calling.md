@@ -78,7 +78,15 @@ SCHEMA = {
         "required": ["city"],
     },
 }
-TYPES = {"string": str, "integer": int, "number": (int, float)}
+TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool}
+
+def type_ok(value, name):
+    """Проверка типа; неизвестный тип схемы — ошибка, а не KeyError."""
+    if name not in TYPES:
+        return False
+    if isinstance(value, bool):                   # bool — подкласс int: True не число
+        return name == "boolean"
+    return isinstance(value, TYPES[name])
 
 def validate(args, schema):
     """Возвращает список ошибок (пустой — аргументы корректны)."""
@@ -88,7 +96,7 @@ def validate(args, schema):
         spec = params["properties"].get(key)
         if spec is None:
             errors.append(f"лишнее поле {key}")
-        elif not isinstance(value, TYPES[spec["type"]]):
+        elif not type_ok(value, spec["type"]):
             errors.append(f"{key}: ожидался {spec['type']}")
         elif "enum" in spec and value not in spec["enum"]:
             errors.append(f"{key}: допустимо {spec['enum']}")

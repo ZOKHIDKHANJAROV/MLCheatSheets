@@ -7,8 +7,8 @@
   "target": "answer",
   "prediction": "answer",
   "thresholds": {
-    "baseline": 0.117,
-    "good": 0.553,
+    "baseline": 0.1,
+    "good": 0.545,
     "excellent": 0.99
   },
   "answer_type": "text"

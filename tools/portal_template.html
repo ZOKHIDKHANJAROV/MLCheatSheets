@@ -105,6 +105,7 @@
   ol.topics li::before { content: counter(t); color: var(--muted); font-size: 12px; min-width: 18px; text-align: right; }
   ol.topics li.done { background: var(--done-soft); border-color: transparent; }
   ol.topics li a { flex: 1; color: var(--text); }
+  ol.topics li a.badge { flex: 0 0 auto; }   /* значки лекции и теста не отбирают место у названия темы */
   ol.topics li .where { color: var(--muted); font-size: 12px; }
   input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--done); cursor: pointer; }
   .stage { margin-bottom: 18px; }
@@ -189,6 +190,7 @@
   .md table { border-collapse: collapse; margin: 8px 0; }
   .md td, .md th { border: 1px solid var(--border); padding: 4px 10px; }
   .files { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 16px; }
+  .files .btn { white-space: normal; max-width: 100%; }   /* длинные названия упражнений переносятся, а не уезжают за экран */
   .und-opts { display: flex; flex-direction: column; gap: 8px; margin: 14px 0; max-width: 720px; }
   .und-opts .btn { text-align: left; white-space: normal; line-height: 1.45; padding: 9px 12px; }
   .und-opts .btn:disabled { opacity: 1; cursor: default; }
