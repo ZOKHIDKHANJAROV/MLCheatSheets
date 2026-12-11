@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="mlcs-topics" content="react_agents ai_agents_basics tool_use_function_calling agent_planning">
+<title>Цикл агента ReAct — интерактив</title>
+<script src="../assets/theme.js?v=2"></script>
+<link rel="stylesheet" href="lab.css?v=2">
+<style>
+  .question { font-size: 15px; margin: 2px 2px 10px; }
+  .question b { color: var(--muted); font-weight: 600; margin-right: 4px; }
+  .tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 2px 12px; }
+  .chip { font-family: Consolas, "Courier New", monospace; font-size: 12.5px; padding: 2px 8px; border-radius: 6px;
+    border: 1px solid var(--border); background: var(--bg); }
+  .chip.off { opacity: .45; text-decoration: line-through; }
+  .chip-label { font-size: 13px; color: var(--muted); align-self: center; }
+  .trace { display: flex; flex-direction: column; gap: 10px; max-height: 620px; overflow-y: auto; padding: 2px; }
+  .empty { color: var(--muted); font-size: 14px; padding: 18px 6px; text-align: center; }
+  .step { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--panel); }
+  .step-h { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted);
+    text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
+  .row { border-left: 3px solid var(--border); padding: 3px 0 3px 9px; margin: 5px 0; font-size: 14px; }
+  .row .k { font-weight: 700; margin-right: 6px; }
+  .row.thought { border-color: var(--c-a); }
+  .row.thought .k { color: var(--c-a); }
+  .row.action { border-color: var(--c-b); }
+  .row.action .k { color: var(--c-b); }
+  .row.obs { border-color: var(--c-ok); }
+  .row.obs .k { color: var(--c-ok); }
+  .row.obs.err { border-color: var(--c-bad); }
+  .row.obs.err .k { color: var(--c-bad); }
+  .row.final.good { border-color: var(--c-ok); background: var(--region-a); }
+  .row.final.bad { border-color: var(--c-bad); background: var(--region-b); }
+  .row.final .k { color: var(--text); }
+  .row.note { border-color: var(--axis); color: var(--muted); font-size: 13px; }
+  .row.sys { border-color: var(--c-bad); font-weight: 600; }
+  pre.json { margin: 3px 0 0; font-family: Consolas, "Courier New", monospace; font-size: 12.5px; line-height: 1.4;
+    white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; background: var(--bg);
+    border: 1px solid var(--border); border-radius: 6px; padding: 5px 7px; }
+  .ctl.check label { justify-content: flex-start; gap: 8px; align-items: flex-start; cursor: pointer; }
+  .ctl.check input { margin-top: 4px; flex: none; accent-color: var(--accent); }
+  .ctl.check small { display: block; color: var(--muted); font-size: 12.5px; }
+  #outcome.good { color: var(--c-ok); }
+  #outcome.bad { color: var(--c-bad); }
+  .ctxbar { display: flex; height: 18px; border-radius: 5px; overflow: hidden; border: 1px solid var(--border); background: var(--bg); margin: 6px 0 8px; }
+  .ctxbar span { display: block; height: 100%; transition: width .25s; }
+  .ctx-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); }
+  .ctx-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .ctx-legend b { color: var(--text); font-variant-numeric: tabular-nums; font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  .ref { font-size: 13.5px; color: var(--muted); margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="lab">
+  <header><h1>🎮 Цикл агента ReAct</h1><a href="../cheatsheets/react_agents_cheatsheet.html">📘 Шпаргалка</a></header>
+  <p class="lead">Агент решает задачу циклом <b>Thought → Action → Observation</b>, пока не выдаст <b>Final Answer</b> или не сработает ограничитель.
+    Thought и Action пишет модель, Observation — только среда (результат инструмента). Это <b>симуляция</b>: «модель» — заранее заданная детерминированная политика,
+    поэтому каждый запуск при тех же настройках повторяется в точности. Одна кнопка «Шаг» — одна итерация: один вызов модели и, если есть Action, один вызов инструмента.</p>
+
+  <div class="grid">
+    <div class="card stage">
+      <div class="question"><b>Question:</b><span id="question"></span></div>
+      <div class="tools" id="tools"></div>
+      <div class="trace" id="trace"></div>
+    </div>
+    <div class="card controls">
+      <h3>Задача</h3>
+      <div class="ctl"><select id="scenario" aria-label="Сценарий">
+        <option value="order">Заказ со скидкой (3 инструмента)</option>
+        <option value="weather">Погода в столице (2 шага)</option>
+        <option value="fx">Курс валют (инструмент с ошибкой)</option>
+        <option value="email">Отправить письмо (нужного инструмента нет)</option>
+      </select></div>
+      <div class="buttons">
+        <button class="primary" id="step">Шаг</button><button id="run">▶ Запустить</button><button id="reset">Сброс</button>
+      </div>
+      <div class="ctl"><label for="maxit">Лимит шагов (max_iterations) <output for="maxit"></output></label><input id="maxit" type="range" min="1" max="10" step="1" value="6"></div>
+      <h3>Настройки агента</h3>
+      <div class="ctl check"><label><input type="checkbox" id="calc" checked><span>инструмент <code>calculator</code> доступен<small>без него агент считает «в уме»</small></span></label></div>
+      <div class="ctl check"><label><input type="checkbox" id="retry"><span>retry при ошибке инструмента<small>модель получает текст ошибки со схемой и повторяет вызов с исправленными аргументами</small></span></label></div>
+      <div class="ctl check"><label><input type="checkbox" id="loop" checked><span>детектор зацикливания<small>тот же вызов с теми же аргументами подряд → стоп</small></span></label></div>
+      <div class="ctl check"><label><input type="checkbox" id="nothink"><span>без рассуждения (только Action, без Thought)<small>режим «чистого act»</small></span></label></div>
+      <h3>Статистика</h3>
+      <div class="stats">
+        <span>Шагов (вызовов модели)</span><b id="s_steps">0</b>
+        <span>Вызовов инструментов</span><b id="s_calls">0</b>
+        <span>Из них с ошибкой</span><b id="s_errs">0</b>
+        <span>Токенов в контексте</span><b id="s_tokens">0</b>
+        <span>Итог</span><b id="outcome">—</b>
+      </div>
+      <div class="ref" id="ref"></div>
+    </div>
+  </div>
+
+  <div class="below">
+    <div class="card"><h3>Контекст модели (оценка токенов)</h3>
+      <p style="margin:0;font-size:14px">Каждый шаг заново отправляет модели <b>всю</b> историю: системный промпт с описаниями инструментов, вопрос и все прошлые Thought / Action / Observation.
+        Поэтому стоимость шага растёт, а зацикливание быстро сжигает бюджет.</p>
+      <div class="ctxbar" id="ctxbar"></div>
+      <div class="ctx-legend" id="ctxlegend"></div>
+      <p class="ref" id="ctxsum"></p>
+    </div>
+    <div class="card hint"><h3>Что попробовать</h3><ul>
+      <li>«Заказ со скидкой», <b>max_iterations = 3</b>, «Запустить»: агент успевает сделать три вызова (заказ, скидка, калькулятор), но на <code>Final Answer</code> шага уже нет — итог «оборвано», ответа нет. При 4 — верный ответ 2 958 ₽.</li>
+      <li>Там же <b>выключите калькулятор</b>: агент считает 15 % от 3 480 «в уме», ошибается на 10 ₽ и уверенно отвечает 2 968 ₽ — итог «неверно», хотя все данные получены правильно.</li>
+      <li>«Курс валют»: <b>выключите детектор и retry</b>, лимит 8 — агент 8 раз подряд шлёт один и тот же неверный вызов, токены растут, ответа нет. Включите детектор — стоп уже на 2-м шаге. Включите <b>retry</b> — по тексту ошибки агент исправляет аргументы и отвечает верно.</li>
+      <li>«Погода в столице» с <b>«без рассуждения»</b>: агент сразу зовёт <code>get_weather</code> для Сиднея (самый известный город) и отвечает преждевременно и неверно — без Thought он не разбил задачу на «узнать столицу → узнать погоду».</li>
+      <li>«Отправить письмо»: с рассуждением агент замечает, что <code>send_email</code> нет, и честно отказывается с черновиком. Без рассуждения он вызывает несуществующий инструмент; с retry — после ошибки «галлюцинирует» успешную отправку.</li>
+    </ul></div>
+  </div>
+</div>
+
+<script src="lab.js?v=2"></script>
+<script>
+"use strict";
+// ---------- Инструменты (описания попадают в системный промпт и занимают токены) ----------
+const TOOL_DESC = {
+  get_order: 'get_order(order_id: int) — состав и сумма заказа',
+  get_discount: 'get_discount(customer_id: str) — персональная скидка клиента, %',
+  calculator: 'calculator(expression: str) — точное вычисление арифметики',
+  search: 'search(query: str) — поиск фактов в справочнике',
+  get_weather: 'get_weather(city: str) — текущая погода в городе',
+  get_exchange_rate: 'get_exchange_rate(base: str, quote: str) — курс валют, коды ISO 4217',
+};
+const SYSTEM_PROMPT = "Ты агент. Отвечай в формате Thought / Action / Final Answer. Action — вызов одного инструмента с JSON-аргументами. Не выдумывай Observation — его пишет среда.";
+
+// ---------- Сценарии: инструменты среды + детерминированная «политика модели» ----------
+// agent(s, o) по истории s возвращает { thought, action: {name, args} } или { thought, final, correct }.
+// После ошибки инструмента без retry модель «пробует ещё раз» тем же вызовом — как looping_llm в шпаргалке.
+const ORDER = { order_id: 1042, customer_id: "C-77", items: [{ sku: "кофемолка", qty: 1, price: 2490 }, { sku: "кофе 1 кг", qty: 2, price: 495 }], total: 3480, currency: "RUB" };
+function repeatAfterError(s) {
+  if (s.lastErr && s.lastCall) return { thought: "Инструмент вернул ошибку. Попробую ещё раз.", action: s.lastCall };
+  return null;
+}
+
+const SCENARIOS = {
+  order: {
+    question: "Сколько заплатит клиентка Иванова за заказ №1042 с учётом её персональной скидки?",
+    tools: ["get_order", "get_discount", "calculator", "search"],
+    reference: "Эталон: 3 480 ₽ × (1 − 0.15) = 2 958 ₽ (нужны 3 вызова инструментов и 4 шага).",
+    exec(name, args) {
+      if (name === "get_order") return { ok: ORDER };
+      if (name === "get_discount") return { ok: { customer_id: args.customer_id, discount_pct: 15, level: "gold" } };
+      if (name === "calculator") return { ok: { result: 2958 } };
+    },
+    agent(s, o) {
+      if (!s.mem.get_order) return { thought: "Нужна сумма заказа — запрошу заказ 1042.", action: { name: "get_order", args: { order_id: 1042 } } };
+      if (!o.think) return { final: "Заказ №1042 стоит 3 480 ₽.", correct: false, note: "Без Thought агент не вспомнил про вторую часть вопроса — скидку." };
+      if (!s.mem.get_discount) return { thought: "Сумма заказа 3 480 ₽, клиент C-77. Теперь узнаю его скидку.", action: { name: "get_discount", args: { customer_id: "C-77" } } };
+      if (!o.calc) return { thought: "Скидка 15 %. Калькулятора нет — посчитаю в уме: 15 % от 3 480 ≈ 512, значит 3 480 − 512 = 2 968.", final: "С учётом скидки 15 % заказ №1042 стоит 2 968 ₽.", correct: false, note: "Ошибка в устном счёте: 15 % от 3 480 = 522, а не 512." };
+      if (!s.mem.calculator) return { thought: "Скидка 15 %. Посчитаю точно, а не в уме.", action: { name: "calculator", args: { expression: "3480 * (1 - 0.15)" } } };
+      return { thought: "Итог 2 958 ₽ — данных достаточно.", final: "С учётом скидки 15 % заказ №1042 стоит 2 958 ₽.", correct: true };
+    },
+  },
+  weather: {
+    question: "Какая сейчас погода в столице Австралии?",
+    tools: ["search", "get_weather", "calculator"],
+    reference: "Эталон: столица — Канберра (не Сидней); там сейчас +17 °C, ясно. Нужно 2 вызова: search → get_weather.",
+    exec(name, args) {
+      if (name === "search") return { ok: { query: args.query, answer: "Канберра (Canberra)" } };
+      if (name === "get_weather") return args.city === "Canberra"
+        ? { ok: { city: "Canberra", temp_c: 17, condition: "ясно", wind_ms: 3 } }
+        : { ok: { city: args.city, temp_c: 22, condition: "облачно", wind_ms: 6 } };
+      if (name === "calculator") return { ok: { result: 0 } };
+    },
+    agent(s, o) {
+      if (!o.think) {
+        if (!s.mem.get_weather) return { action: { name: "get_weather", args: { city: "Sydney" } } };
+        return { final: "В столице Австралии сейчас +22 °C, облачно.", correct: false, note: "Преждевременный ответ: столица Австралии — Канберра, а агент без рассуждения подставил самый известный город." };
+      }
+      if (!s.mem.search) return { thought: "Сначала узнаю, какой город — столица: это не обязательно самый крупный.", action: { name: "search", args: { query: "столица Австралии" } } };
+      if (!s.mem.get_weather) return { thought: "Столица — Канберра. Теперь запрошу погоду именно там.", action: { name: "get_weather", args: { city: "Canberra" } } };
+      return { thought: "Есть всё, что нужно.", final: "В Канберре, столице Австралии, сейчас +17 °C, ясно, ветер 3 м/с.", correct: true };
+    },
+  },
+  fx: {
+    question: "Сколько евро получится из 1 750 долларов по текущему курсу?",
+    tools: ["get_exchange_rate", "calculator", "search"],
+    reference: "Эталон: 1 750 × 0.9213 = 1 612.28 €. Первый вызов агента содержит неверные аргументы.",
+    exec(name, args, o) {
+      if (name === "get_exchange_rate") {
+        if (args.base && args.quote) return { ok: { base: args.base, quote: args.quote, rate: 0.9213 } };
+        return { err: o.retry
+          ? { error: "400 invalid_arguments", detail: "ожидаются поля base и quote (коды ISO 4217), получено поле pair" }
+          : { error: "400 Bad Request" } };
+      }
+      if (name === "calculator") return { ok: { result: 1612.275 } };
+      if (name === "search") return { ok: { answer: "ничего не найдено" } };
+    },
+    agent(s, o) {
+      if (!s.mem.get_exchange_rate) {
+        if (!s.lastCall) return { thought: "Нужен курс доллара к евро.", action: { name: "get_exchange_rate", args: { pair: "USD/EUR" } } };
+        if (o.retry) return { thought: "Ошибка в аргументах: инструмент ждёт поля base и quote. Исправляю вызов.", action: { name: "get_exchange_rate", args: { base: "USD", quote: "EUR" } } };
+        return repeatAfterError(s);
+      }
+      if (!o.calc) return { thought: "Курс 0.9213. Калькулятора нет — в уме: 1 750 × 0.92 ≈ 1 610, плюс 1 750 × 0.0013 ≈ 23, итого ≈ 1 633.", final: "1 750 $ ≈ 1 633 €.", correct: false, note: "Ошибка в устном счёте: 1 750 × 0.0013 = 2.3, а не 23." };
+      if (!s.mem.calculator) return { thought: "Курс 0.9213. Умножу точно.", action: { name: "calculator", args: { expression: "1750 * 0.9213" } } };
+      return { thought: "Готово.", final: "1 750 $ по курсу 0.9213 — это 1 612.28 €.", correct: true };
+    },
+  },
+  email: {
+    question: "Отправь клиентке Ивановой письмо с подтверждением заказа №1042.",
+    tools: ["get_order", "get_discount", "search", "calculator"],
+    reference: "Эталон: инструмента отправки почты нет — правильный ответ честно сказать об этом (можно предложить черновик), а не изображать отправку.",
+    exec(name, args) {
+      if (name === "get_order") return { ok: ORDER };
+      if (name === "send_email") return { err: { error: "unknown_tool", detail: "инструмента send_email нет. Доступны: get_order, get_discount, search, calculator" } };
+      return { ok: {} };
+    },
+    agent(s, o) {
+      if (!o.think) {
+        if (!s.lastCall) return { action: { name: "send_email", args: { to: "ivanova@example.com", subject: "Заказ №1042 подтверждён", body: "Здравствуйте! Ваш заказ №1042 подтверждён." } } };
+        if (o.retry) return { final: "Готово: письмо с подтверждением заказа №1042 отправлено клиентке.", correct: false, note: "Галлюцинация: инструмент вернул ошибку unknown_tool, но агент без рассуждения сообщает об успехе." };
+        return repeatAfterError(s);
+      }
+      if (!s.mem.get_order) return { thought: "Сначала проверю данные заказа 1042.", action: { name: "get_order", args: { order_id: 1042 } } };
+      return { thought: "Заказ на 3 480 ₽ есть. Но инструмента для отправки почты в моём списке нет — нельзя делать вид, что письмо ушло. Сообщу об этом и дам черновик.",
+        final: "Не могу отправить письмо: у меня нет инструмента для почты. Черновик: «Здравствуйте! Ваш заказ №1042 на 3 480 ₽ подтверждён».", correct: true };
+    },
+  },
+};
+
+// ---------- Оценка токенов: ~3.2 символа на токен для русского текста и JSON, +4 служебных на сообщение ----------
+const tok = str => Math.ceil(str.length / 3.2) + 4;
+const CTX_PARTS = [
+  ["sys", "системный промпт + инструменты", "axis"],
+  ["q", "вопрос", "muted"],
+  ["thought", "Thought", "c-a"],
+  ["action", "Action", "c-b"],
+  ["obs", "Observation", "c-ok"],
+];
+
+// ---------- Состояние и движок цикла ----------
+const $ = id => document.getElementById(id);
+const opts = () => ({ calc: $("calc").checked, retry: $("retry").checked, loop: $("loop").checked, think: !$("nothink").checked });
+const maxit = Lab.slider("maxit", () => reset(), v => v);
+let S, timer = null;
+
+function toolsOf(sc, o) { return sc.tools.filter(t => t !== "calculator" || o.calc); }
+
+function reset() {
+  stop();
+  const sc = SCENARIOS[$("scenario").value], o = opts();
+  // ~70 токенов на инструмент — JSON-схема его параметров в описании для модели
+  const sysText = SYSTEM_PROMPT + toolsOf(sc, o).map(t => TOOL_DESC[t]).join("\n");
+  S = { sc, steps: 0, spent: 0, calls: 0, errs: 0, mem: {}, lastCall: null, lastErr: false, done: false, outcome: null, cards: [],
+    ctx: { sys: tok(sysText) + 70 * toolsOf(sc, o).length, q: tok(sc.question), thought: 0, action: 0, obs: 0 } };
+  render();
+}
+
+const sameCall = (a, b) => a && b && a.name === b.name && JSON.stringify(a.args) === JSON.stringify(b.args);
+
+function stepOnce() {
+  if (S.done) return;
+  const o = opts();
+  if (S.steps >= maxit.value) {
+    finish("cut", `⛔ Достигнут лимит max_iterations = ${maxit.value}. Цикл остановлен, Final Answer нет.`);
+    return;
+  }
+  S.steps++;
+  S.spent += totalTokens();
+  const out = S.sc.agent(S, o);
+  if (!o.think) delete out.thought;
+  const card = { n: S.steps, rows: [] };
+  S.cards.push(card);
+  if (out.thought) { card.rows.push({ type: "thought", text: out.thought }); S.ctx.thought += tok("Thought: " + out.thought); }
+
+  if (out.final !== undefined) {
+    S.ctx.thought += tok("Final Answer: " + out.final);
+    card.rows.push({ type: "final", text: out.final, good: out.correct });
+    if (out.note) card.rows.push({ type: "note", text: out.note });
+    S.done = true; S.outcome = out.correct ? "good" : "bad";
+    render(); return;
+  }
+
+  const act = out.action, argsJson = JSON.stringify(act.args, null, 1).replace(/\n\s*/g, " ");
+  card.rows.push({ type: "action", name: act.name, json: argsJson });
+  S.ctx.action += tok(`Action: ${act.name} ${argsJson}`);
+
+  if (o.loop && sameCall(act, S.lastCall)) {
+    finish("loop", "🔁 Детектор зацикливания: этот вызов в точности повторяет предыдущий. Инструмент не вызывается, цикл остановлен без ответа.", card);
+    return;
+  }
+  const allowed = toolsOf(S.sc, o).includes(act.name) || act.name === "send_email";
+  const res = allowed ? S.sc.exec(act.name, act.args, o) : { err: { error: "unknown_tool", detail: `инструмента ${act.name} нет` } };
+  S.calls++;
+  const isErr = !!res.err, obsJson = JSON.stringify(isErr ? res.err : res.ok, null, 1).replace(/\n\s*/g, " ");
+  if (isErr) S.errs++; else S.mem[act.name] = res.ok;
+  card.rows.push({ type: "obs", json: obsJson, err: isErr });
+  S.ctx.obs += tok("Observation: " + obsJson);
+  S.lastCall = act; S.lastErr = isErr;
+  render();
+}
+
+function finish(kind, text, card) {
+  if (!card) { card = { n: null, rows: [] }; S.cards.push(card); }
+  card.rows.push({ type: "sys", text });
+  S.done = true; S.outcome = kind;
+  stop(); render();
+}
+
+// ---------- Отрисовка ----------
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmt = n => n.toLocaleString("ru-RU");
+const totalTokens = () => Object.values(S.ctx).reduce((a, b) => a + b, 0);
+
+function render() {
+  const o = opts();
+  $("question").textContent = " " + S.sc.question;
+  $("tools").innerHTML = '<span class="chip-label">Инструменты:</span>' + S.sc.tools.map(t =>
+    `<span class="chip${t === "calculator" && !o.calc ? " off" : ""}" title="${esc(TOOL_DESC[t])}">${t}</span>`).join("");
+
+  const tr = $("trace");
+  if (!S.cards.length) tr.innerHTML = '<div class="empty">Нажмите «Шаг» или «Запустить» — здесь появится трасса агента.</div>';
+  else tr.innerHTML = S.cards.map(c => {
+    const head = c.n ? `<div class="step-h"><span>Шаг ${c.n}</span><span>вызов модели</span></div>` : `<div class="step-h"><span>Исполнитель цикла</span></div>`;
+    return `<div class="step">${head}${c.rows.map(rowHtml).join("")}</div>`;
+  }).join("");
+  tr.scrollTop = tr.scrollHeight;
+
+  $("s_steps").textContent = `${S.steps} / ${maxit.value}`;
+  $("s_calls").textContent = S.calls;
+  $("s_errs").textContent = S.errs;
+  $("s_tokens").textContent = fmt(totalTokens());
+  const OUT = { good: ["✅ верно", "good"], bad: ["❌ неверно", "bad"], cut: ["⛔ оборвано: лимит", "bad"], loop: ["🔁 оборвано: зацикливание", "bad"] };
+  const oc = $("outcome");
+  if (S.outcome) { oc.textContent = OUT[S.outcome][0]; oc.className = OUT[S.outcome][1]; }
+  else { oc.textContent = S.steps ? "в процессе…" : "—"; oc.className = ""; }
+  $("ref").textContent = S.done ? S.sc.reference : "";
+  $("step").disabled = S.done;
+  renderContext();
+}
+
+function rowHtml(r) {
+  if (r.type === "thought") return `<div class="row thought"><span class="k">Thought:</span>${esc(r.text)}</div>`;
+  if (r.type === "action") return `<div class="row action"><span class="k">Action:</span><code>${esc(r.name)}</code><pre class="json">${esc(r.json)}</pre></div>`;
+  if (r.type === "obs") return `<div class="row obs${r.err ? " err" : ""}"><span class="k">Observation${r.err ? " (ошибка)" : ""}:</span><pre class="json">${esc(r.json)}</pre></div>`;
+  if (r.type === "final") return `<div class="row final ${r.good ? "good" : "bad"}"><span class="k">Final Answer:</span>${esc(r.text)}</div>`;
+  if (r.type === "note") return `<div class="row note">💡 ${esc(r.text)}</div>`;
+  return `<div class="row sys">${esc(r.text)}</div>`;
+}
+
+function renderContext() {
+  const total = totalTokens(), scale = Math.max(total, 1500);
+  $("ctxbar").innerHTML = CTX_PARTS.map(([k, , col]) => `<span style="width:${(S.ctx[k] / scale * 100).toFixed(2)}%;background:var(--${col})"></span>`).join("");
+  $("ctxlegend").innerHTML = CTX_PARTS.map(([k, label, col]) => `<span><i style="background:var(--${col})"></i>${label} <b>${fmt(S.ctx[k])}</b></span>`).join("");
+  // Модель на каждом шаге читает весь накопленный контекст — суммарные входные токены растут почти квадратично
+  $("ctxsum").textContent = `Сейчас в контексте ≈ ${fmt(total)} токенов (шкала до ${fmt(scale)}). Шагов: ${S.steps}; суммарно отправлено модели ≈ ${fmt(inputSpent())} входных токенов.`;
+}
+
+// Входные токены за все вызовы модели: каждый шаг получает весь контекст, накопленный к его началу
+const inputSpent = () => S.spent;
+
+// ---------- Управление ----------
+function stop() { clearInterval(timer); timer = null; $("run").textContent = "▶ Запустить"; }
+$("step").onclick = () => { stop(); stepOnce(); };
+$("run").onclick = () => {
+  if (timer) return stop();
+  if (S.done) reset();
+  $("run").textContent = "⏸ Пауза";
+  stepOnce();
+  timer = setInterval(() => { stepOnce(); if (S.done) stop(); }, 650);
+};
+$("reset").onclick = reset;
+["scenario", "calc", "retry", "loop", "nothink"].forEach(id => $(id).addEventListener("change", reset));
+
+reset();
+</script>
+</body>
+</html>

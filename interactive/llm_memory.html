@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="mlcs-topics" content="llm_inference_kv_cache llm_quantization">
+<title>Память и скорость LLM — интерактив</title>
+<script src="../assets/theme.js?v=2"></script>
+<link rel="stylesheet" href="lab.css?v=2">
+<style>
+  .verdict { font-size: 15px; font-weight: 600; margin: 4px 6px 8px; }
+  .verdict.ok { color: var(--c-ok); }
+  .verdict.bad { color: var(--c-bad); }
+  .legend b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .note { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+  .ctl .check { justify-content: flex-start; gap: 6px; }
+  .arch { font-size: 13px; color: var(--muted); margin: -8px 0 14px; }
+  .stats span { min-width: 0; }
+</style>
+</head>
+<body>
+<div class="lab">
+  <header><h1>🎮 Память и скорость LLM</h1><a href="../cheatsheets/llm_inference_kv_cache_cheatsheet.html">📘 Шпаргалка</a></header>
+  <p class="lead">Сколько памяти GPU занимают веса и KV-кэш и насколько быстро модель генерирует токены.
+    KV-кэш = 2 · слои · KV-головы · размер головы · длина · батч · байт. Декодирование упирается в память:
+    на каждом шаге читаются <b>все веса</b> и <b>KV-кэш всего батча</b>, поэтому время шага не меньше
+    (байт весов + байт KV) / пропускная способность памяти. Все числа — <b>оценка снизу по времени</b> (сверху по скорости), реальные системы медленнее.</p>
+
+  <div class="grid">
+    <div>
+      <div class="card stage">
+        <h3 style="margin:4px 6px 6px">Память GPU</h3>
+        <div class="verdict" id="verdict"></div>
+        <canvas id="mem"></canvas>
+        <div class="legend">
+          <span><i style="background:var(--c-a)"></i>веса <b id="lgW"></b></span>
+          <span><i style="background:var(--c-b)"></i>KV-кэш батча <b id="lgKV"></b></span>
+          <span><i style="background:var(--axis)"></i>запас <b id="lgR"></b></span>
+          <span><i style="background:var(--c-bad)"></i>объём GPU <b id="lgCap"></b></span>
+        </div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <h3>Результат</h3>
+        <div class="stats">
+          <span>Веса</span><b id="sW"></b>
+          <span>KV-кэш на токен (один запрос)</span><b id="sKVtok"></b>
+          <span>KV-кэш одного запроса</span><b id="sKVreq"></b>
+          <span>KV-кэш батча / веса</span><b id="sRatio"></b>
+          <span>Всего нужно / есть</span><b id="sTotal"></b>
+          <span>Максимальный батч, который влезает</span><b id="sMaxB"></b>
+          <span>Байт читается за шаг</span><b id="sRead"></b>
+          <span>Время шага декодирования ≥</span><b id="sStep"></b>
+          <span>Токенов/с на запрос ≤</span><b id="sPer"></b>
+          <span>Токенов/с суммарно (батч) ≤</span><b id="sTot"></b>
+        </div>
+        <p class="note">1 ГБ = 10⁹ байт. Кэш считаем при полной длине контекста (худший момент генерации). Несколько GPU —
+          идеальный тензорный параллелизм: память и пропускная способность складываются, накладные расходы на связь не учтены.</p>
+      </div>
+    </div>
+    <div class="card controls">
+      <h3>Модель и железо</h3>
+      <div class="ctl"><label for="model">Модель (примерная конфигурация)</label><select id="model">
+        <option value="m7" selected>≈7B: 32 слоя, d 4096, 32 головы</option>
+        <option value="m13">≈13B: 40 слоёв, d 5120, 40 голов</option>
+        <option value="m70">≈70B: 80 слоёв, d 8192, 64 головы</option>
+      </select></div>
+      <p class="arch" id="arch"></p>
+      <div class="ctl"><label for="gpu">GPU (примерные характеристики)</label><select id="gpu">
+        <option value="g24" selected>24 ГБ · ≈1 ТБ/с (класс RTX 4090)</option>
+        <option value="g80" >80 ГБ · ≈2 ТБ/с (класс A100 80GB)</option>
+        <option value="g80h">80 ГБ · ≈3.35 ТБ/с (класс H100)</option>
+      </select></div>
+      <div class="ctl"><label for="ngpu">Число GPU</label><select id="ngpu">
+        <option value="1" selected>1</option><option value="2">2</option><option value="4">4</option><option value="8">8</option>
+      </select></div>
+      <div class="ctl"><label for="reserve">Запас на активации и буферы, на GPU <output for="reserve"></output></label><input id="reserve" type="range" min="0" max="10" step="0.5" value="2"></div>
+      <h3>Точность</h3>
+      <div class="ctl"><label for="wbits">Веса</label><select id="wbits">
+        <option value="16" selected>FP16 — 2 байта на вес</option>
+        <option value="8">INT8 — 1 байт на вес</option>
+        <option value="4.125">INT4, группа 128 — 4.125 бита на вес</option>
+      </select></div>
+      <div class="ctl"><label for="kvbytes">KV-кэш</label><select id="kvbytes">
+        <option value="2" selected>FP16 — 2 байта</option>
+        <option value="1">INT8 — 1 байт</option>
+      </select></div>
+      <h3>Нагрузка</h3>
+      <div class="ctl"><label for="ctx">Длина контекста <output for="ctx"></output></label><input id="ctx" type="range" min="0" max="16" step="1" value="6"></div>
+      <div class="ctl"><label for="batch">Размер батча (запросов) <output for="batch"></output></label><input id="batch" type="range" min="0" max="15" step="1" value="0"></div>
+      <div class="ctl"><label class="check"><input type="checkbox" id="gqa" checked> GQA (иначе KV-голов = голов, как в MHA)</label></div>
+    </div>
+  </div>
+
+  <div class="below">
+    <div class="card stage"><h3 style="margin:4px 6px 6px">KV-кэш батча от длины контекста (оси логарифмические)</h3><canvas id="kv"></canvas>
+      <div class="legend"><span><i style="background:var(--c-b)"></i>KV-кэш батча</span><span><i style="background:var(--muted)"></i>то же <span id="lgAlt"></span></span><span><i style="background:var(--c-a)"></i>веса</span><span><i style="background:var(--c-ok)"></i>свободно под KV</span></div>
+    </div>
+    <div class="card stage"><h3 style="margin:4px 6px 6px">Скорость декодирования от размера батча (оценка сверху, оси логарифмические)</h3><canvas id="tput"></canvas>
+      <div class="legend"><span><i style="background:var(--c-a)"></i>токенов/с суммарно</span><span><i style="background:var(--c-b)"></i>токенов/с на запрос</span><span><i style="background:var(--c-bad)"></i>не влезает в память</span></div>
+    </div>
+  </div>
+
+  <div class="card hint" style="margin-top:16px"><h3>Что попробовать</h3><ul>
+    <li><b>Квантизация весов.</b> ≈7B на 24 ГБ, контекст 4k, батч 1: FP16 → INT4 уменьшает веса с 14 до 3.61 ГБ (в ≈3.9 раза: 4 бита + масштаб на группу),
+      а скорость растёт с ≈69 до ≈241 токена/с — за шаг надо прочитать в ≈3.5 раза меньше байт (KV-кэш не уменьшился).</li>
+    <li><b>Большая модель.</b> ≈70B на одной 80-ГБ карте: в FP16 веса — 140 ГБ, не влезают даже без кэша; в INT4 — 36 ГБ, и остаётся место под кэш.
+      Или возьмите 2 GPU в FP16: веса влезают, но под KV остаётся всего ≈8 ГБ.</li>
+    <li><b>Кэш больше весов.</b> ≈7B, 80 ГБ, FP16, контекст 32k, батч 8: кэш одного запроса 4.29 ГБ, батча — 34.4 ГБ, в ≈2.5 раза больше весов.
+      На графике слева линия кэша пересекает линию весов. INT8 для кэша вдвое сокращает его.</li>
+    <li><b>GQA.</b> Выключите его: KV-голов становится столько же, сколько голов запроса, и кэш растёт в 32/8 = 4 раза у ≈7B и в 64/8 = 8 раз у ≈70B.
+      Максимальный батч падает примерно во столько же раз.</li>
+    <li><b>Батч почти бесплатен, пока кэш мал.</b> ≈7B FP16, 80 ГБ ≈2 ТБ/с, контекст 1k: батч 1 → 32 удлиняет шаг лишь с 7.1 до 9.1 мс,
+      скорость на запрос падает со 142 до 109 токенов/с, а суммарная растёт до ≈3500 токенов/с. На контексте 32k тот же батч уже не влезает в память.</li>
+  </ul></div>
+</div>
+
+<script src="lab.js?v=2"></script>
+<script>
+// ===== Модель расчёта (как в шпаргалках по инференсу и квантизации) =====
+// Примерные конфигурации: число параметров задано явно, KV-голов — для варианта с GQA.
+const MODELS = {
+  m7:  { name: "≈7B",  params: 7e9,  layers: 32, dModel: 4096, heads: 32, kvHeads: 8 },
+  m13: { name: "≈13B", params: 13e9, layers: 40, dModel: 5120, heads: 40, kvHeads: 8 },
+  m70: { name: "≈70B", params: 70e9, layers: 80, dModel: 8192, heads: 64, kvHeads: 8 },
+};
+// Объём (ГБ) и пропускная способность памяти (ГБ/с) — примерные, reserve — запас по умолчанию на GPU.
+const GPUS = {
+  g24:  { mem: 24, bw: 1000, reserve: 2 },
+  g80:  { mem: 80, bw: 2000, reserve: 6 },
+  g80h: { mem: 80, bw: 3350, reserve: 6 },
+};
+const CTX = [512, 768, 1024, 1536, 2048, 3072, 4096, 6144, 8192, 12288, 16384, 24576, 32768, 49152, 65536, 98304, 131072];
+const BATCH = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256];
+
+// байты KV одного запроса = 2 (K и V) · слои · KV-головы · размер головы · длина · байт на число
+const kvBytes = (m, kvHeads, T, b) => 2 * m.layers * kvHeads * (m.dModel / m.heads) * T * b;
+
+function compute(s) {
+  const m = MODELS[s.model], g = GPUS[s.gpu];
+  const kvHeads = s.gqa ? m.kvHeads : m.heads;
+  const W = m.params * s.wbits / 8 / 1e9;                       // ГБ весов
+  const kvTok = kvBytes(m, kvHeads, 1, s.kvb);                  // байт на токен
+  const kvReq = kvBytes(m, kvHeads, s.T, s.kvb) / 1e9;          // ГБ на запрос
+  const kvBatch = kvReq * s.B;
+  const cap = g.mem * s.n, bw = g.bw * s.n, reserve = s.reserve * s.n;
+  const free = cap - W - reserve;                               // ГБ под KV-кэш
+  const maxB = free > 0 ? Math.floor(free / kvReq) : 0;
+  const step = (W + kvBatch) / bw;                              // секунд на шаг (нижняя оценка)
+  return { m, g, kvHeads, W, kvTok, kvReq, kvBatch, cap, bw, reserve, free, maxB, step,
+           total: W + kvBatch + reserve, per: 1 / step, tps: s.B / step };
+}
+// ===== конец модели =====
+
+const $ = id => document.getElementById(id);
+const modelEl = $("model"), gpuEl = $("gpu"), ngpuEl = $("ngpu"), wEl = $("wbits"), kvEl = $("kvbytes"), gqaEl = $("gqa");
+const fmtCtx = T => T >= 1024 ? (T / 1024) + "k" : String(T);
+const reserve = Lab.slider("reserve", refresh, v => v + " ГБ");
+const ctx = Lab.slider("ctx", refresh, i => fmtCtx(CTX[i]) + " (" + CTX[i].toLocaleString("ru-RU") + ")");
+const batch = Lab.slider("batch", refresh, i => BATCH[i]);
+let S = null, R = null;
+
+function gb(x) {
+  const a = Math.abs(x);
+  return (a >= 100 ? x.toFixed(0) : a >= 10 ? x.toFixed(1) : x.toFixed(2)) + " ГБ";
+}
+function num(x) { return x >= 100 ? Math.round(x).toLocaleString("ru-RU") : x >= 10 ? x.toFixed(1) : x.toFixed(2); }
+function bytesH(b) { return b >= 1048576 ? (b / 1048576).toFixed(2) + " МиБ" : (b / 1024).toFixed(0) + " КиБ"; }
+
+function state() {
+  return { model: modelEl.value, gpu: gpuEl.value, n: +ngpuEl.value, wbits: +wEl.value, kvb: +kvEl.value,
+           T: CTX[ctx.value], B: BATCH[batch.value], gqa: gqaEl.checked, reserve: reserve.value };
+}
+
+function refresh() {
+  if (!modelEl) return;
+  S = state(); R = compute(S);
+  const m = R.m;
+  $("arch").textContent = `${m.name}: ${m.layers} слоёв, d_model ${m.dModel}, ${m.heads} голов × ${m.dModel / m.heads}, KV-голов: ${R.kvHeads}` +
+    (S.gqa ? ` (группы по ${m.heads / m.kvHeads})` : " (MHA)");
+  const fits = R.total <= R.cap;
+  const v = $("verdict");
+  v.className = "verdict " + (fits ? "ok" : "bad");
+  v.textContent = fits ? `✅ Влезает: ${gb(R.total)} из ${gb(R.cap)}`
+    : R.W > R.cap ? `❌ Не влезают даже веса: ${gb(R.W)} > ${gb(R.cap)}`
+    : `❌ Не влезает: нужно ${gb(R.total)}, есть ${gb(R.cap)}`;
+  $("lgW").textContent = gb(R.W); $("lgKV").textContent = gb(R.kvBatch); $("lgR").textContent = gb(R.reserve); $("lgCap").textContent = gb(R.cap);
+  $("sW").textContent = gb(R.W);
+  $("sKVtok").textContent = bytesH(R.kvTok);
+  $("sKVreq").textContent = gb(R.kvReq);
+  $("sRatio").textContent = gb(R.kvBatch) + " · ×" + (R.kvBatch / R.W).toFixed(2);
+  $("sTotal").textContent = gb(R.total) + " / " + gb(R.cap);
+  $("sMaxB").textContent = R.free <= 0 ? "0 (нет места)" : R.maxB.toLocaleString("ru-RU");
+  $("sRead").textContent = gb(R.W + R.kvBatch);
+  $("sStep").textContent = (R.step * 1000).toFixed(R.step < 0.1 ? 2 : 1) + " мс";
+  $("sPer").textContent = num(R.per);
+  $("sTot").textContent = num(R.tps) + (fits ? "" : " (не влезает)");
+  $("lgAlt").textContent = S.gqa ? "без GQA (MHA)" : "с GQA";
+  memView.redraw(); kvView.redraw(); tputView.redraw();
+}
+
+// ---- столбик памяти ----
+function drawMem(c, w, h) {
+  c.clearRect(0, 0, w, h);
+  if (!R) return;
+  const parts = [[R.W, "c-a"], [R.kvBatch, "c-b"], [R.reserve, "axis"]];
+  const maxV = Math.max(R.total, R.cap) * 1.06;
+  const L = 8, Rr = w - 8, sx = v => L + v / maxV * (Rr - L);
+  const y0 = 14, bh = h - 40;
+  c.fillStyle = Lab.color("grid"); c.fillRect(L, y0, sx(R.cap) - L, bh);
+  let x = 0;
+  parts.forEach(([v, col]) => {
+    c.fillStyle = Lab.color(col); c.fillRect(sx(x), y0, Math.max(0, sx(x + v) - sx(x)), bh); x += v;
+  });
+  if (R.total > R.cap) {   // часть, которая не помещается — штриховка
+    c.save(); c.beginPath(); c.rect(sx(R.cap), y0, sx(R.total) - sx(R.cap), bh); c.clip();
+    c.strokeStyle = Lab.color("c-bad"); c.lineWidth = 2;
+    for (let k = sx(R.cap) - bh; k < sx(R.total); k += 9) { c.beginPath(); c.moveTo(k, y0 + bh); c.lineTo(k + bh, y0); c.stroke(); }
+    c.restore();
+  }
+  c.strokeStyle = Lab.color("c-bad"); c.lineWidth = 2.5;
+  c.beginPath(); c.moveTo(sx(R.cap), y0 - 8); c.lineTo(sx(R.cap), y0 + bh + 8); c.stroke();
+  c.fillStyle = Lab.color("muted"); c.font = "11px system-ui, sans-serif";
+  const capX = sx(R.cap), label = "GPU " + gb(R.cap);
+  c.textAlign = capX > w - 70 ? "right" : "left";
+  c.fillText(label, capX + (c.textAlign === "right" ? -5 : 5), y0 + bh + 18);
+  c.textAlign = "left"; c.fillText("0", L, y0 + bh + 18);
+}
+
+// ---- логарифмические оси ----
+const log10 = Math.log10;
+function logAxes(c, sx, sy, xt, yt, xLabel) {
+  c.save(); c.strokeStyle = Lab.color("grid"); c.lineWidth = 1; c.fillStyle = Lab.color("muted"); c.font = "11px system-ui, sans-serif";
+  xt.forEach(([v, lab]) => { const x = Math.round(sx(log10(v))) + .5; c.beginPath(); c.moveTo(x, sy.range0); c.lineTo(x, sy.range1); c.stroke();
+    const edge = x > sx.range1 - 12; c.textAlign = edge ? "right" : "center"; c.fillText(lab, edge ? sx.range1 + 6 : x, sy.range0 + 14); });
+  yt.forEach(([v, lab]) => { const y = Math.round(sy(log10(v))) + .5; c.beginPath(); c.moveTo(sx.range0, y); c.lineTo(sx.range1, y); c.stroke(); c.textAlign = "right"; c.fillText(lab, sx.range0 - 4, y + 4); });
+  c.textAlign = "right"; c.fillText(xLabel, sx.range1, sy.range0 + 28);
+  c.restore();
+}
+function decadeTicks(lo, hi, unit) {
+  const t = [];
+  for (let e = Math.ceil(lo); e <= Math.floor(hi); e++) {
+    const v = 10 ** e;
+    t.push([v, (v >= 1 ? v.toLocaleString("ru-RU") : String(v)) + unit]);
+  }
+  return t;
+}
+function line(c, pts, col, width, dash) {
+  c.strokeStyle = Lab.color(col); c.lineWidth = width; c.setLineDash(dash || []);
+  c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); c.setLineDash([]);
+}
+
+// ---- KV-кэш от длины контекста ----
+function drawKV(c, w, h) {
+  c.clearRect(0, 0, w, h);
+  if (!R) return;
+  const m = R.m, altHeads = S.gqa ? m.heads : m.kvHeads;
+  const kvAt = (T, heads) => kvBytes(m, heads, T, S.kvb) / 1e9 * S.B;
+  const vals = [kvAt(512, R.kvHeads), kvAt(131072, R.kvHeads), kvAt(512, altHeads), kvAt(131072, altHeads), R.W];
+  if (R.free > 0) vals.push(R.free);
+  const lo = Math.floor(log10(Math.min(...vals))), hi = Math.ceil(log10(Math.max(...vals)));
+  const sx = Lab.frame(log10(512), log10(131072), 46, w - 10), sy = Lab.frame(lo, hi, h - 34, 8);
+  logAxes(c, sx, sy, [[512, "512"], [2048, "2k"], [8192, "8k"], [32768, "32k"], [131072, "128k"]], decadeTicks(lo, hi, ""), "длина контекста, токенов");
+  c.fillStyle = Lab.color("muted"); c.font = "11px system-ui, sans-serif"; c.textAlign = "left"; c.fillText("ГБ", 50, 18);
+  const X = v => sx(log10(v)), Y = v => sy(log10(v));
+  line(c, [[X(512), Y(R.W)], [X(131072), Y(R.W)]], "c-a", 2);
+  if (R.free > 0) line(c, [[X(512), Y(R.free)], [X(131072), Y(R.free)]], "c-ok", 2, [6, 4]);
+  line(c, [[X(512), Y(kvAt(512, altHeads))], [X(131072), Y(kvAt(131072, altHeads))]], "muted", 1.5, [4, 4]);
+  line(c, [[X(512), Y(kvAt(512, R.kvHeads))], [X(131072), Y(kvAt(131072, R.kvHeads))]], "c-b", 2.5);
+  Lab.dot(c, X(S.T), Y(R.kvBatch), 5, Lab.color("c-b"), Lab.color("panel"));
+}
+
+// ---- скорость от размера батча ----
+function drawTput(c, w, h) {
+  c.clearRect(0, 0, w, h);
+  if (!R) return;
+  const pts = BATCH.map(B => { const st = (R.W + R.kvReq * B) / R.bw; return [B, B / st, 1 / st]; });
+  const all = pts.flatMap(p => [p[1], p[2]]);
+  const lo = Math.floor(log10(Math.min(...all))), hi = Math.ceil(log10(Math.max(...all)));
+  const sx = Lab.frame(0, log10(256), 46, w - 10), sy = Lab.frame(lo, hi, h - 34, 8);
+  const X = v => sx(log10(v)), Y = v => sy(log10(v));
+  if (R.maxB < 256) {   // батчи, которые не помещаются в память
+    c.save(); c.globalAlpha = .12; c.fillStyle = Lab.color("c-bad");
+    const x0 = R.maxB >= 1 ? X(R.maxB) : sx.range0;
+    c.fillRect(x0, sy.range1, sx.range1 - x0, sy.range0 - sy.range1); c.restore();
+  }
+  logAxes(c, sx, sy, [1, 4, 16, 64, 256].map(v => [v, String(v)]), decadeTicks(lo, hi, ""), "размер батча");
+  c.fillStyle = Lab.color("muted"); c.font = "11px system-ui, sans-serif"; c.textAlign = "left"; c.fillText("токенов/с", 50, 18);
+  line(c, pts.map(p => [X(p[0]), Y(p[1])]), "c-a", 2.5);
+  line(c, pts.map(p => [X(p[0]), Y(p[2])]), "c-b", 2.5);
+  Lab.dot(c, X(S.B), Y(R.tps), 5, Lab.color("c-a"), Lab.color("panel"));
+  Lab.dot(c, X(S.B), Y(R.per), 5, Lab.color("c-b"), Lab.color("panel"));
+}
+
+// Столбик памяти — холст фиксированной высоты (на любом экране одинаково читаемый)
+function fixedCanvas(el, height, draw) {
+  const c = el.getContext("2d"), view = { w: 0, h: height };
+  function resize() {
+    const w = el.clientWidth, dpr = window.devicePixelRatio || 1;
+    el.style.height = height + "px"; el.width = Math.round(w * dpr); el.height = Math.round(height * dpr);
+    c.setTransform(dpr, 0, 0, dpr, 0, 0); view.w = w; draw(c, w, height);
+  }
+  view.redraw = () => { if (view.w > 0) draw(c, view.w, height); };
+  new ResizeObserver(resize).observe(el);
+  Lab.onTheme(view.redraw);
+  return view;
+}
+const memView = fixedCanvas($("mem"), 90, drawMem);
+const kvView = Lab.canvas($("kv"), 0.62, drawKV);
+const tputView = Lab.canvas($("tput"), 0.62, drawTput);
+
+[modelEl, ngpuEl, wEl, kvEl, gqaEl].forEach(el => el.addEventListener("change", refresh));
+gpuEl.addEventListener("change", () => { reserve.value = GPUS[gpuEl.value].reserve; });
+refresh();
+</script>
+</body>
+</html>

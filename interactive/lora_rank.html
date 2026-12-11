@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="mlcs-topics" content="lora_peft svd">
+<title>LoRA: низкоранговое обновление — интерактив</title>
+<script src="../assets/theme.js?v=2"></script>
+<link rel="stylesheet" href="lab.css?v=2">
+<style>
+  .lab h2 { font-size: 18px; margin: 26px 0 6px; }
+  .ctl input[type=number] { width: 100%; padding: 5px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stats span { min-width: 0; }
+  .formula { margin: 10px 4px 2px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .formula b { color: var(--text); font-weight: 600; }
+  .note { font-size: 12px; color: var(--muted); margin: 10px 0 0; }
+</style>
+</head>
+<body>
+<div class="lab">
+  <header><h1>🎮 LoRA: низкоранговое обновление</h1><a href="../cheatsheets/lora_peft_cheatsheet.html">📘 Шпаргалка</a></header>
+  <p class="lead">LoRA не трогает замороженную матрицу W, а учит добавку <b>ΔW = (α/r)·B·A</b>, где B — d_out × r, A — r × d_in.
+    Ранг такой добавки не выше r. <b>Часть 1</b>: нужное изменение весов ΔW* (32 × 32) приближаем рангом r — лучшим способом (усечённое SVD)
+    и обучением B, A прямо в браузере. <b>Часть 2</b>: сколько параметров и памяти это стоит на настоящей модели.</p>
+
+  <h2>Часть 1. Сколько ранга нужно</h2>
+  <div class="grid">
+    <div class="card stage">
+      <canvas id="heat"></canvas>
+      <div class="legend"><span><i style="background:var(--c-a)"></i>положительные</span><span><i style="background:var(--c-b)"></i>отрицательные</span><span>одна шкала цвета на все три карты</span></div>
+      <h3 style="margin:14px 6px 4px">Обучение B и A (Adam): относительная ошибка по шагам, %</h3>
+      <canvas id="curve"></canvas>
+      <div class="legend"><span><i style="background:var(--c-b)"></i>‖ΔW* − (α/r)·B·A‖ / ‖ΔW*‖</span><span>┄ предел для ранга r (SVD)</span></div>
+    </div>
+    <div class="card controls">
+      <h3>Задача: какое изменение весов нужно</h3>
+      <div class="ctl"><label for="k">Эффективный ранг задачи <output for="k"></output></label><input id="k" type="range" min="1" max="32" step="1" value="4"></div>
+      <div class="ctl"><label for="noise">Полноранговый шум <output for="noise"></output></label><input id="noise" type="range" min="0" max="1" step="0.01" value="0.02"></div>
+      <div class="buttons"><button id="regen">Новая матрица ΔW*</button></div>
+      <h3>LoRA</h3>
+      <div class="ctl"><label for="r">Ранг r <output for="r"></output></label><input id="r" type="range" min="1" max="32" step="1" value="2"></div>
+      <div class="ctl"><label for="alpha">α <output for="alpha"></output></label><input id="alpha" type="range" min="1" max="64" step="1" value="8"></div>
+      <div class="ctl"><label for="view">Средняя карта</label><select id="view"><option value="svd">лучшее приближение ранга r (SVD)</option><option value="lora">обучаемая добавка (α/r)·B·A</option></select></div>
+      <div class="buttons"><button id="train" class="primary">▶ Обучить</button><button id="reset">Сброс B, A</button></div>
+      <h3>Результат</h3>
+      <div class="stats">
+        <span>Масштаб α/r</span><b id="sScale"></b>
+        <span>Обучаемых чисел r·(d_in + d_out)</span><b id="sParams"></b>
+        <span>Ошибка лучшего ранга r (SVD)</span><b id="sSvd"></b>
+        <span>Ошибка обученной B·A</span><b id="sLora"></b>
+        <span>‖ΔW‖ на старте (B = 0)</span><b id="sStart"></b>
+        <span>‖ΔW‖ после 1-го шага Adam, с α/r</span><b id="sStep1"></b>
+        <span>то же, если не делить на r</span><b id="sStep1raw"></b>
+      </div>
+      <p class="note">Нормы — в процентах от ‖ΔW*‖ (норма Фробениуса).</p>
+    </div>
+  </div>
+
+  <div class="below">
+    <div class="card stage"><h3 style="margin:4px 6px 6px">Сингулярные числа ΔW*</h3><canvas id="spec"></canvas>
+      <div class="legend"><span><i style="background:var(--accent)"></i>попадают в ранг r</span><span><i style="background:var(--axis)"></i>отбрасываются</span></div></div>
+    <div class="card stage"><h3 style="margin:4px 6px 6px">Относительная ошибка от ранга r, %</h3><canvas id="errR"></canvas>
+      <div class="legend"><span><i style="background:var(--c-a)"></i>лучшее приближение (SVD)</span><span><i style="background:var(--c-b)"></i>обученная B·A</span></div></div>
+  </div>
+
+  <h2>Часть 2. Сколько параметров</h2>
+  <div class="grid">
+    <div class="card stage">
+      <h3 style="margin:4px 6px 6px">Обучаемые параметры LoRA от r (млн)</h3>
+      <canvas id="params"></canvas>
+      <div class="legend"><span><i style="background:var(--accent)"></i>LoRA: растёт линейно по r</span><span><i style="background:var(--c-b)"></i>выбранный r</span></div>
+      <p class="formula" id="formula"></p>
+    </div>
+    <div class="card controls">
+      <h3>Модель</h3>
+      <div class="ctl"><label for="preset">Шаблон</label><select id="preset">
+        <option value="s">≈1B: d = 2048, 22 слоя, d_ff = 5632</option>
+        <option value="m" selected>≈7B: d = 4096, 32 слоя, d_ff = 11008</option>
+        <option value="l">≈13B: d = 5120, 40 слоёв, d_ff = 13824</option>
+      </select></div>
+      <div class="row2">
+        <div class="ctl"><label for="pd">d_model</label><input id="pd" type="number" min="64" max="32768" step="64" value="4096"></div>
+        <div class="ctl"><label for="pL">слоёв</label><input id="pL" type="number" min="1" max="200" step="1" value="32"></div>
+      </div>
+      <div class="ctl"><label for="pff">d_ff (размер MLP)</label><input id="pff" type="number" min="64" max="131072" step="64" value="11008"></div>
+      <div class="ctl"><label for="pm">Куда ставим LoRA</label><select id="pm">
+        <option value="qv">Wq, Wv</option><option value="qkvo">Wq, Wk, Wv, Wo</option><option value="all">Wq, Wk, Wv, Wo + MLP (gate, up, down)</option>
+      </select></div>
+      <div class="ctl"><label for="pr">Ранг r <output for="pr"></output></label><input id="pr" type="range" min="0" max="8" step="1" value="3"></div>
+      <h3>Результат</h3>
+      <div class="stats">
+        <span>Обучаемых параметров LoRA</span><b id="qLora"></b>
+        <span>Те же матрицы целиком</span><b id="qSame"></b>
+        <span>Доля от них</span><b id="qPctSame"></b>
+        <span>Все линейные веса блоков</span><b id="qBlocks"></b>
+        <span>Доля LoRA от них</span><b id="qPctBlocks"></b>
+        <span>Состояния Adam: LoRA</span><b id="qMemLora"></b>
+        <span>Состояния Adam: полное дообучение</span><b id="qMemFull"></b>
+      </div>
+      <p class="note">Приближение: Adam хранит 2 числа на обучаемый параметр, считаем их в fp32 (8 байт на параметр). Не учтены сами веса, градиенты,
+        активации, эмбеддинги и нормы. Wk и Wv считаем d × d (без grouped-query attention); MLP — с тремя матрицами, как в LLaMA.</p>
+    </div>
+  </div>
+
+  <div class="card hint" style="margin-top:16px"><h3>Что попробовать</h3><ul>
+    <li><b>Ранг задачи 4, шум 0.02.</b> При r = 1, 2, 3 ошибка большая (≈75, 53, 31 %), при r = 4 падает почти до нуля (≈2 %): ровно четыре больших сингулярных числа, остальное — мелкий шум. Дальше рост r почти ничего не даёт.</li>
+    <li><b>Шум 1 или ранг задачи 32.</b> Сингулярные числа убывают плавно, кривая ошибки от r спускается медленно: при ранге задачи 32 даже r = 16 оставляет ≈50 % ошибки — для «полноранговой» задачи малый r не годится.</li>
+    <li><b>Средняя карта — «(α/r)·B·A» до нажатия «Обучить»</b>: она пустая, ошибка ровно 100 %. B инициализирована нулями, поэтому ΔW = 0 и модель совпадает с базовой. Запустите обучение: ошибка сходится к пунктиру — к пределу SVD для этого r; лучше ранг r не может.</li>
+    <li><b>Масштаб α/r.</b> Держите α = 8 и двигайте r от 2 до 32: вклад после первого шага Adam с множителем α/r не растёт и даже уменьшается (≈7 % → 2 %), а без деления на r раздувается (≈14 % → 74 %). Поэтому при фиксированном α смена r не раздувает обновление; если хотите постоянный масштаб, берут α пропорционально r (α = 2r).</li>
+    <li><b>Часть 2.</b> На шаблоне 7B, Wq и Wv, r = 8 получается 4 194 304 параметра — ≈0,065 % линейных весов блоков. Удвойте r — число удвоится; добавьте все матрицы с MLP — ≈20 млн, но всё ещё ≈0,3 %, а состояния Adam — десятками или сотнями мегабайт вместо ≈52 ГБ.</li>
+  </ul></div>
+</div>
+
+<script src="lab.js?v=2"></script>
+<script>
+"use strict";
+const N = 32;                       // ΔW* — квадратная 32 × 32 (d_out = d_in = 32)
+const TOTAL = 600, PER_FRAME = 4, LR = 0.01;
+let seed = 7;
+let T, normT, sv = [], Vc = [], TV = [], svdApprox, errSvd = [];
+let B, A, mB, vB, mA, vA, step = 0, hist = [], running = false, lora = new Float64Array(N * N);
+
+const kS = Lab.slider("k", () => { generate(); }, v => v);
+const noiseS = Lab.slider("noise", () => { generate(); }, v => v.toFixed(2));
+const rS = Lab.slider("r", () => { resetLora(); refresh(); }, v => v);
+const aS = Lab.slider("alpha", () => { resetLora(); refresh(); }, v => v);
+const viewSel = document.getElementById("view");
+
+const heat = Lab.canvas(document.getElementById("heat"), 0.39, drawHeat);
+const curve = Lab.canvas(document.getElementById("curve"), 0.34, drawCurve);
+const spec = Lab.canvas(document.getElementById("spec"), 0.5, drawSpec);
+const errR = Lab.canvas(document.getElementById("errR"), 0.5, drawErrR);
+
+// ---------- линейная алгебра ----------
+function orthonormal(rnd) {             // N ортонормированных векторов (Грам — Шмидт по гауссовым)
+  const Q = [];
+  for (let j = 0; j < N; j++) {
+    const v = new Float64Array(N);
+    for (let i = 0; i < N; i++) v[i] = rnd.normal();
+    for (let pass = 0; pass < 2; pass++) Q.forEach(q => { let d = 0; for (let i = 0; i < N; i++) d += q[i] * v[i]; for (let i = 0; i < N; i++) v[i] -= d * q[i]; });
+    let n = 0; for (let i = 0; i < N; i++) n += v[i] * v[i]; n = Math.sqrt(n);
+    for (let i = 0; i < N; i++) v[i] /= n;
+    Q.push(v);
+  }
+  return Q;
+}
+// Собственные числа и векторы симметричной матрицы методом вращений Якоби
+function symEig(M) {
+  const a = Float64Array.from(M), v = new Float64Array(N * N);
+  for (let i = 0; i < N; i++) v[i * N + i] = 1;
+  for (let sweep = 0; sweep < 60; sweep++) {
+    let off = 0, diag = 0;
+    for (let i = 0; i < N; i++) { diag += a[i * N + i] ** 2; for (let j = i + 1; j < N; j++) off += a[i * N + j] ** 2; }
+    if (off <= 1e-26 * diag) break;
+    for (let p = 0; p < N - 1; p++) for (let q = p + 1; q < N; q++) {
+      const apq = a[p * N + q];
+      if (Math.abs(apq) < 1e-300) continue;
+      const th = (a[q * N + q] - a[p * N + p]) / (2 * apq);
+      const t = (th >= 0 ? 1 : -1) / (Math.abs(th) + Math.sqrt(th * th + 1)), c = 1 / Math.sqrt(t * t + 1), s = t * c;
+      for (let k = 0; k < N; k++) { const x = a[k * N + p], y = a[k * N + q]; a[k * N + p] = c * x - s * y; a[k * N + q] = s * x + c * y; }
+      for (let k = 0; k < N; k++) { const x = a[p * N + k], y = a[q * N + k]; a[p * N + k] = c * x - s * y; a[q * N + k] = s * x + c * y; }
+      for (let k = 0; k < N; k++) { const x = v[k * N + p], y = v[k * N + q]; v[k * N + p] = c * x - s * y; v[k * N + q] = s * x + c * y; }
+    }
+  }
+  const idx = [...Array(N).keys()].sort((i, j) => a[j * N + j] - a[i * N + i]);
+  return { vals: idx.map(i => Math.max(0, a[i * N + i])), vecs: idx.map(j => Float64Array.from({ length: N }, (_, k) => v[k * N + j])) };
+}
+const fro = M => { let s = 0; for (let i = 0; i < M.length; i++) s += M[i] * M[i]; return Math.sqrt(s); };
+
+// ---------- задача: ΔW* = U·diag(s)·Vᵀ + шум ----------
+function generate() {
+  const rnd = Lab.rng(seed), U = orthonormal(rnd), V = orthonormal(rnd), k = kS.value, sig = noiseS.value;
+  T = new Float64Array(N * N);
+  for (let m = 0; m < k; m++) {
+    const s = 3 * (1 - 0.7 * m / k);
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) T[i * N + j] += s * U[m][i] * V[m][j];
+  }
+  const nr = Lab.rng(seed * 101 + 5);
+  for (let i = 0; i < N * N; i++) T[i] += sig * nr.normal() / Math.sqrt(N);
+  normT = fro(T);
+  // SVD через собственные векторы TᵀT: правые сингулярные векторы V, σ = √λ
+  const M = new Float64Array(N * N);
+  for (let i = 0; i < N; i++) for (let j = i; j < N; j++) { let s = 0; for (let k2 = 0; k2 < N; k2++) s += T[k2 * N + i] * T[k2 * N + j]; M[i * N + j] = M[j * N + i] = s; }
+  const e = symEig(M);
+  sv = e.vals.map(Math.sqrt); Vc = e.vecs;
+  TV = Vc.map(v => Float64Array.from({ length: N }, (_, i) => { let s = 0; for (let j = 0; j < N; j++) s += T[i * N + j] * v[j]; return s; }));
+  // Ошибка лучшего приближения ранга r (теорема Эккарта — Янга): √(сумма отброшенных λ) / ‖ΔW*‖
+  errSvd = [];
+  for (let r = 0; r <= N; r++) { let tail = 0; for (let m = r; m < N; m++) tail += e.vals[m]; errSvd.push(Math.sqrt(tail) / normT); }
+  resetLora(); refresh();
+}
+function svdRank(r) {                   // T · V_r · V_rᵀ
+  const P = new Float64Array(N * N);
+  for (let m = 0; m < r; m++) { const tv = TV[m], v = Vc[m]; for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) P[i * N + j] += tv[i] * v[j]; }
+  return P;
+}
+
+// ---------- LoRA: B (N × r) = 0, A (r × N) — малые гауссовы ----------
+function initA(r) {
+  const rnd = Lab.rng(seed * 31 + r * 977 + 3), a = new Float64Array(r * N);
+  for (let i = 0; i < a.length; i++) a[i] = rnd.normal() / Math.sqrt(N);
+  return a;
+}
+function resetLora() {
+  const r = rS.value;
+  B = new Float64Array(N * r); A = initA(r);
+  mB = new Float64Array(N * r); vB = new Float64Array(N * r); mA = new Float64Array(r * N); vA = new Float64Array(r * N);
+  step = 0; lora = new Float64Array(N * N); hist = [1];
+  stop();
+}
+function product(r, s) {                // (α/r)·B·A
+  const P = new Float64Array(N * N);
+  for (let i = 0; i < N; i++) for (let l = 0; l < r; l++) { const b = s * B[i * r + l]; if (b === 0) continue; for (let j = 0; j < N; j++) P[i * N + j] += b * A[l * N + j]; }
+  return P;
+}
+function trainStep() {
+  const r = rS.value, s = aS.value / r;
+  const P = product(r, s), E = new Float64Array(N * N);
+  for (let i = 0; i < N * N; i++) E[i] = P[i] - T[i];          // потери ½‖(α/r)BA − ΔW*‖²
+  const gB = new Float64Array(N * r), gA = new Float64Array(r * N);
+  for (let i = 0; i < N; i++) for (let l = 0; l < r; l++) { let g = 0; for (let j = 0; j < N; j++) g += E[i * N + j] * A[l * N + j]; gB[i * r + l] = s * g; }
+  for (let l = 0; l < r; l++) for (let j = 0; j < N; j++) { let g = 0; for (let i = 0; i < N; i++) g += B[i * r + l] * E[i * N + j]; gA[l * N + j] = s * g; }
+  step++;
+  const lr = LR * (0.02 + 0.98 * 0.5 * (1 + Math.cos(Math.PI * step / TOTAL))), b1 = 0.9, b2 = 0.999, c1 = 1 - b1 ** step, c2 = 1 - b2 ** step;
+  const adam = (w, g, m, v) => { for (let i = 0; i < w.length; i++) { m[i] = b1 * m[i] + (1 - b1) * g[i]; v[i] = b2 * v[i] + (1 - b2) * g[i] * g[i]; w[i] -= lr * (m[i] / c1) / (Math.sqrt(v[i] / c2) + 1e-8); } };
+  adam(B, gB, mB, vB); adam(A, gA, mA, vA);
+  lora = product(r, s);
+  let e = 0; for (let i = 0; i < N * N; i++) e += (lora[i] - T[i]) ** 2;
+  hist.push(Math.sqrt(e) / normT);
+}
+// Вклад после первого шага Adam из старта B = 0: шаг Adam ≈ lr·sign(g), A не меняется (её градиент равен 0)
+function firstStepNorm(r, s) {
+  const a = initA(r), b = new Float64Array(N * r);
+  for (let i = 0; i < N; i++) for (let l = 0; l < r; l++) { let g = 0; for (let j = 0; j < N; j++) g += T[i * N + j] * a[l * N + j]; b[i * r + l] = LR * Math.sign(g); }
+  let n = 0;
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { let p = 0; for (let l = 0; l < r; l++) p += b[i * r + l] * a[l * N + j]; n += (s * p) ** 2; }
+  return Math.sqrt(n) / normT;
+}
+
+function loop() {
+  if (!running) return;
+  for (let i = 0; i < PER_FRAME && step < TOTAL; i++) trainStep();
+  refresh();
+  if (step >= TOTAL) { stop(); refresh(); return; }
+  requestAnimationFrame(loop);
+}
+function stop() { running = false; document.getElementById("train").textContent = step >= TOTAL ? "↻ Ещё раз" : (step ? "▶ Продолжить" : "▶ Обучить"); }
+
+const pct = x => (100 * x < 0.05 && x > 0 ? "<0.1" : (100 * x).toFixed(1)) + " %";
+function refresh() {
+  const r = rS.value, s = aS.value / r;
+  svdApprox = svdRank(r);
+  document.getElementById("sScale").textContent = `${aS.value} / ${r} = ${+s.toFixed(3)}`;
+  document.getElementById("sParams").textContent = `${r * 2 * N} из ${N * N} (${(100 * r * 2 * N / (N * N)).toFixed(0)} %)`;
+  document.getElementById("sSvd").textContent = pct(errSvd[r]);
+  document.getElementById("sLora").textContent = `${pct(hist[hist.length - 1])} · шаг ${step}`;
+  document.getElementById("sStart").textContent = "0 % — модель = базовая";
+  document.getElementById("sStep1").textContent = pct(firstStepNorm(r, s));
+  document.getElementById("sStep1raw").textContent = pct(firstStepNorm(r, aS.value));
+  heat.redraw(); curve.redraw(); spec.redraw(); errR.redraw();
+}
+
+// ---------- рисование ----------
+function rgb(hex) { const m = hex.replace("#", "").match(/\w\w/g); return m ? m.map(v => parseInt(v, 16)) : [128, 128, 128]; }
+function mix(a, b, t) { return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(",")})`; }
+
+function drawHeat(ctx, w, h) {
+  ctx.clearRect(0, 0, w, h);
+  if (!T) return;
+  const lab = viewSel.value === "svd" ? `SVD, ранг ${rS.value}` : "ΔW = (α/r)·B·A";
+  const mid = viewSel.value === "svd" ? svdApprox : lora;
+  const err = Float64Array.from(T, (t, i) => t - mid[i]);
+  const mats = [[T, "ΔW* (цель)"], [mid, lab], [err, "ошибка ΔW* − ΔW"]];
+  let vmax = 0; for (let i = 0; i < T.length; i++) vmax = Math.max(vmax, Math.abs(T[i]));
+  const gap = Math.max(6, w * 0.025), size = Math.min((w - 2 * gap) / 3, h - 22), x0 = (w - 3 * size - 2 * gap) / 2, y0 = 20;
+  const bg = rgb(Lab.color("panel")), pos = rgb(Lab.color("c-a")), neg = rgb(Lab.color("c-b")), cell = size / N;
+  ctx.font = (w < 420 ? 10 : 12) + "px system-ui, sans-serif"; ctx.textAlign = "center";
+  mats.forEach(([M, title], k) => {
+    const left = x0 + k * (size + gap);
+    ctx.fillStyle = Lab.color("text"); ctx.fillText(title, left + size / 2, 13);
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      const v = M[i * N + j], t = Math.min(1, Math.abs(v) / vmax) ** 0.7;
+      ctx.fillStyle = mix(bg, v >= 0 ? pos : neg, t);
+      ctx.fillRect(left + j * cell, y0 + i * cell, Math.ceil(cell), Math.ceil(cell));
+    }
+    ctx.strokeStyle = Lab.color("border"); ctx.lineWidth = 1; ctx.strokeRect(left + .5, y0 + .5, size - 1, size - 1);
+  });
+}
+
+function drawCurve(ctx, w, h) {
+  ctx.clearRect(0, 0, w, h);
+  if (!T) return;
+  const cx = Lab.frame(0, TOTAL, 36, w - 10), cy = Lab.frame(0, 100, h - 20, 8);
+  Lab.axes(ctx, cx, cy, { xTicks: [0, 200, 400, 600], yTicks: [0, 50, 100], xLabel: "шаг" });
+  const lim = errSvd[rS.value] * 100;
+  ctx.strokeStyle = Lab.color("c-a"); ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(cx(0), cy(lim)); ctx.lineTo(cx(TOTAL), cy(lim)); ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle = Lab.color("c-b"); ctx.lineWidth = 2; ctx.beginPath();
+  hist.forEach((e, i) => i ? ctx.lineTo(cx(i), cy(100 * e)) : ctx.moveTo(cx(0), cy(100 * e)));
+  ctx.stroke();
+  Lab.dot(ctx, cx(step), cy(100 * hist[hist.length - 1]), 4, Lab.color("c-b"));
+}
+
+function drawSpec(ctx, w, h) {
+  ctx.clearRect(0, 0, w, h);
+  if (!sv.length) return;
+  const top = Math.max(3.2, sv[0] * 1.08), cx = Lab.frame(0.5, N + 0.5, 30, w - 8), cy = Lab.frame(0, top, h - 20, 8);
+  Lab.axes(ctx, cx, cy, { xTicks: [1, 8, 16, 24, 32], yTicks: [0, 1, 2, 3], xLabel: "номер σᵢ" });
+  const r = rS.value, bw = Math.max(1, (cx(2) - cx(1)) * 0.7);
+  sv.forEach((s, i) => { ctx.fillStyle = Lab.color(i < r ? "accent" : "axis"); ctx.fillRect(cx(i + 1) - bw / 2, cy(s), bw, cy(0) - cy(s)); });
+  const xr = cx(r + 0.5);
+  ctx.strokeStyle = Lab.color("c-b"); ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+  ctx.beginPath(); ctx.moveTo(xr, cy(top)); ctx.lineTo(xr, cy(0)); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = Lab.color("c-b"); ctx.font = "bold 12px system-ui, sans-serif"; ctx.textAlign = xr > w - 50 ? "right" : "left";
+  ctx.fillText("r = " + r, xr + (xr > w - 50 ? -5 : 5), cy(top) + 12);
+}
+
+function drawErrR(ctx, w, h) {
+  ctx.clearRect(0, 0, w, h);
+  if (!errSvd.length) return;
+  const cx = Lab.frame(0, N, 36, w - 10), cy = Lab.frame(0, 100, h - 20, 8);
+  Lab.axes(ctx, cx, cy, { xTicks: [0, 8, 16, 24, 32], yTicks: [0, 25, 50, 75, 100], xLabel: "ранг r" });
+  ctx.strokeStyle = Lab.color("c-a"); ctx.lineWidth = 2; ctx.beginPath();
+  errSvd.forEach((e, r) => r ? ctx.lineTo(cx(r), cy(100 * e)) : ctx.moveTo(cx(0), cy(100 * e)));
+  ctx.stroke();
+  const r = rS.value;
+  Lab.dot(ctx, cx(r), cy(100 * errSvd[r]), 5, Lab.color("c-a"), Lab.color("panel"));
+  if (step > 0) Lab.dot(ctx, cx(r), cy(100 * hist[hist.length - 1]), 4, Lab.color("c-b"));
+}
+
+document.getElementById("regen").onclick = () => { seed++; generate(); };
+document.getElementById("reset").onclick = () => { resetLora(); refresh(); };
+viewSel.onchange = refresh;
+document.getElementById("train").onclick = () => {
+  if (running) { stop(); return; }
+  if (step >= TOTAL) resetLora();
+  viewSel.value = "lora";
+  running = true; document.getElementById("train").textContent = "⏸ Пауза";
+  requestAnimationFrame(loop);
+};
+generate();
+
+// ---------- Часть 2: калькулятор параметров ----------
+const R_LIST = [1, 2, 4, 8, 16, 32, 64, 128, 256];
+const PRESETS = { s: [2048, 22, 5632], m: [4096, 32, 11008], l: [5120, 40, 13824] };
+const prS = Lab.slider("pr", () => calc(), i => R_LIST[i]);
+const paramsView = Lab.canvas(document.getElementById("params"), 0.5, drawParams);
+const num = id => Math.max(1, Math.round(+document.getElementById(id).value || 0));
+const fmt = n => Math.round(n).toLocaleString("ru-RU");
+const big = n => n >= 1e9 ? (n / 1e9).toFixed(2) + " млрд" : n >= 1e6 ? (n / 1e6).toFixed(2) + " млн" : fmt(n);
+const bytes = b => b >= 1e9 ? (b / 1e9).toFixed(1) + " ГБ" : b >= 1e6 ? (b / 1e6).toFixed(1) + " МБ" : (b / 1e3).toFixed(1) + " КБ";
+function loraCount(r) {
+  const d = num("pd"), ff = num("pff"), L = num("pL"), mode = document.getElementById("pm").value;
+  const attn = mode === "qv" ? 2 : 4, mlp = mode === "all" ? 3 : 0;
+  return { d, ff, L, attn, mlp, lora: L * r * (attn * 2 * d + mlp * (d + ff)), same: L * (attn * d * d + mlp * d * ff), blocks: L * (4 * d * d + 3 * d * ff) };
+}
+let cur = null;
+function calc() {
+  const r = R_LIST[prS.value];
+  cur = Object.assign(loraCount(r), { r });
+  const c = cur;
+  document.getElementById("qLora").textContent = fmt(c.lora);
+  document.getElementById("qSame").textContent = big(c.same);
+  document.getElementById("qPctSame").textContent = (100 * c.lora / c.same).toFixed(2) + " %";
+  document.getElementById("qBlocks").textContent = big(c.blocks);
+  document.getElementById("qPctBlocks").textContent = (100 * c.lora / c.blocks).toFixed(3) + " %";
+  document.getElementById("qMemLora").textContent = bytes(8 * c.lora);
+  document.getElementById("qMemFull").textContent = bytes(8 * c.blocks);
+  const parts = [`${c.attn} × ${c.r}·(${c.d} + ${c.d})`];
+  if (c.mlp) parts.push(`3 × ${c.r}·(${c.d} + ${c.ff})`);
+  document.getElementById("formula").innerHTML =
+    `Одна матрица d × d: r·(d_in + d_out) = <b>${fmt(c.r * 2 * c.d)}</b> против d_in·d_out = <b>${fmt(c.d * c.d)}</b> (${(200 * c.r / c.d).toFixed(2)} % = 2r/d).<br>` +
+    `Всего: слоёв ${c.L} × [${parts.join(" + ")}] = <b>${fmt(c.lora)}</b>.`;
+  paramsView.redraw();
+}
+function niceStep(max) { const raw = max / 4, p = 10 ** Math.floor(Math.log10(raw)), m = raw / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; }
+function drawParams(ctx, w, h) {
+  ctx.clearRect(0, 0, w, h);
+  if (!cur) return;
+  const perR = loraCount(1).lora / 1e6, ymax = perR * 256, st = niceStep(ymax), top = Math.ceil(ymax / st) * st;
+  const ticks = []; for (let v = 0; v <= top + 1e-9; v += st) ticks.push(+v.toPrecision(6));
+  const cx = Lab.frame(0, 256, 44, w - 12), cy = Lab.frame(0, top, h - 20, 10);
+  Lab.axes(ctx, cx, cy, { xTicks: [0, 64, 128, 192, 256], yTicks: ticks, xLabel: "ранг r" });
+  ctx.strokeStyle = Lab.color("accent"); ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(cx(0), cy(0)); ctx.lineTo(cx(256), cy(perR * 256)); ctx.stroke();
+  R_LIST.forEach(r => Lab.dot(ctx, cx(r), cy(perR * r), r === cur.r ? 6 : 3, Lab.color(r === cur.r ? "c-b" : "accent"), r === cur.r ? Lab.color("panel") : null));
+  ctx.fillStyle = Lab.color("text"); ctx.font = "12px system-ui, sans-serif";
+  const lx = cx(cur.r), ly = cy(perR * cur.r), right = lx > w * 0.6;
+  ctx.textAlign = right ? "right" : "left";
+  ctx.fillText(`${(perR * cur.r).toFixed(perR * cur.r < 10 ? 2 : 1)} млн`, lx + (right ? -10 : 10), ly + (right ? 16 : -8));
+}
+document.getElementById("preset").onchange = e => {
+  const [d, L, ff] = PRESETS[e.target.value];
+  document.getElementById("pd").value = d; document.getElementById("pL").value = L; document.getElementById("pff").value = ff; calc();
+};
+["pd", "pL", "pff"].forEach(id => document.getElementById(id).addEventListener("input", calc));
+document.getElementById("pm").onchange = calc;
+calc();
+</script>
+</body>
+</html>

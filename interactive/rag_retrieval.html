@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="mlcs-topics" content="rag vector_search">
+<title>Поиск в RAG — интерактив</title>
+<script src="../assets/theme.js?v=2"></script>
+<link rel="stylesheet" href="lab.css?v=2">
+<style>
+  :root { --c-c: #8b5cf6; --c-d: #0e9aa7; --mark: rgba(255, 196, 0, .35); --gold-bg: rgba(31, 157, 85, .14); }
+  :root[data-theme="dark"] { --c-c: #b79cff; --c-d: #4fd1dc; --mark: rgba(255, 210, 80, .28); --gold-bg: rgba(76, 200, 132, .18); }
+  .queries { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 4px 8px; }
+  .queries button { font-size: 13px; padding: 4px 10px; }
+  .queries button.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+  #qtext { width: 100%; padding: 7px 9px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; }
+  .qrow { margin: 0 4px 8px; }
+  .qinfo { font-size: 13px; color: var(--muted); margin: 6px 4px 8px; }
+  .qinfo b { color: var(--text); }
+  #plane { cursor: pointer; }
+  .peek { font-size: 13px; margin: 8px 4px 2px; color: var(--muted); overflow-wrap: anywhere; }
+  .peek b { color: var(--text); }
+  .hit { border: 1px solid var(--border); border-left: 4px solid var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; font-size: 14px; }
+  .hit.gold { border-left-color: var(--c-ok); }
+  .hit.part { border-left-color: var(--c-b); }
+  .hh { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+  .hh .src { color: var(--muted); font-size: 13px; }
+  .hh .tot { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .sc { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; margin: 2px 0 4px; }
+  .tx { overflow-wrap: anywhere; line-height: 1.45; }
+  .tx mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1px; }
+  .tx .g { background: var(--gold-bg); text-decoration: underline; text-decoration-color: var(--c-ok); text-underline-offset: 3px; }
+  .tag { font-size: 12px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--border); white-space: nowrap; }
+  .tag.ok { color: var(--c-ok); border-color: var(--c-ok); }
+  .tag.part { color: var(--c-b); border-color: var(--c-b); }
+  .empty { color: var(--muted); font-size: 14px; }
+  .ctx { max-height: 260px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 8px; margin-top: 8px; }
+  table.rec { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 4px; }
+  table.rec td, table.rec th { padding: 4px 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+  table.rec th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  table.rec tr { cursor: pointer; }
+  table.rec tr.cur td { background: var(--region-a); }
+  table.rec td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ok { color: var(--c-ok); font-weight: 600; }
+  .bad { color: var(--c-bad); font-weight: 600; }
+  .note { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+  .ctl .sub { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+</style>
+</head>
+<body>
+<div class="lab">
+  <header><h1>🎮 Поиск в RAG</h1><a href="../cheatsheets/rag_cheatsheet.html">📘 Шпаргалка</a></header>
+  <p class="lead">База знаний — 4 документа о вымышленном робот-пылесосе «Чистик R5». Их режут на чанки, каждый чанк превращают в вектор,
+    а на вопрос ищут <b>top-k</b> ближайших чанков — они и уйдут в prompt LLM. Эмбеддинг здесь игрушечный: мешок основ слов (первые 5 букв)
+    плюс небольшой словарь синонимов («вернуть» ≈ «возврат», «5» ≈ «пять»). Коды вроде <b>E-4012</b> он, как и настоящие модели, видит кусками
+    («e», «4», «0», «1», «2»). BM25 ищет точные слова. Точки на холсте — чанки (проекция PCA), ◆ — запрос. Кликните по точке, чтобы прочитать чанк.</p>
+
+  <div class="grid">
+    <div class="card stage">
+      <div class="queries" id="queries"></div>
+      <div class="qrow"><input id="qtext" aria-label="Свой запрос" placeholder="Свой запрос, например: сколько стоит подписка?"></div>
+      <div class="qinfo" id="qinfo"></div>
+      <canvas id="plane"></canvas>
+      <div class="legend" id="legend"></div>
+      <div class="peek" id="peek">Кликните по точке, чтобы прочитать чанк.</div>
+    </div>
+    <div class="card controls">
+      <h3>Чанкинг</h3>
+      <div class="ctl"><label for="size">Размер чанка, слов <output for="size"></output></label><input id="size" type="range" min="4" max="150" step="1" value="40"></div>
+      <div class="ctl"><label for="overlap">Перекрытие (overlap), слов <output for="overlap"></output></label><input id="overlap" type="range" min="0" max="40" step="1" value="10"></div>
+      <div class="ctl"><label for="mode">Границы чанков</label>
+        <select id="mode"><option value="doc">окно скользит по всему документу</option><option value="para">не выходить за абзац</option></select></div>
+      <h3>Поиск</h3>
+      <div class="ctl"><label for="k">top-k <output for="k"></output></label><input id="k" type="range" min="1" max="10" step="1" value="3"></div>
+      <div class="ctl"><label for="thr">Порог оценки <output for="thr"></output></label><input id="thr" type="range" min="0" max="0.6" step="0.02" value="0"></div>
+      <div class="ctl"><label for="metric">Векторная мера</label>
+        <select id="metric"><option value="cos">косинус</option><option value="dot">скалярное произведение (без нормализации)</option></select>
+        <span class="sub" id="metricNote"></span></div>
+      <div class="ctl"><label for="alpha">Гибрид: вес BM25 <output for="alpha"></output></label><input id="alpha" type="range" min="0" max="1" step="0.1" value="0">
+        <span class="sub">оценка = α·BM25/max + (1 − α)·вектор</span></div>
+      <div class="ctl"><label><span><input type="checkbox" id="rerank"> реранкер поверх кандидатов</span></label></div>
+      <div class="ctl"><label for="ncand">Кандидатов для реранкера <output for="ncand"></output></label><input id="ncand" type="range" min="3" max="30" step="1" value="10"></div>
+      <h3>Итог</h3>
+      <div class="stats">
+        <span>Чанков в индексе</span><b id="sChunks">—</b>
+        <span>Средняя длина чанка</span><b id="sLen">—</b>
+        <span>Средняя длина найденных</span><b id="sTopLen">—</b>
+        <span>Контекст для LLM</span><b id="sCtx">—</b>
+        <span>recall@k по 5 запросам</span><b id="sRec">—</b>
+        <span>MRR по 5 запросам</span><b id="sMrr">—</b>
+      </div>
+    </div>
+  </div>
+
+  <div class="below">
+    <div class="card"><h3>Найденные чанки</h3><div id="hits"></div></div>
+    <div class="card">
+      <h3>recall@k: все готовые запросы</h3>
+      <table class="rec"><thead><tr><th>Запрос</th><th>Эталон</th><th>Найден?</th></tr></thead><tbody id="recBody"></tbody></table>
+      <p class="note">Эталон найден, если в выдаче есть чанк, где фрагмент с ответом лежит <b>целиком</b>. «разрезан» — ни один чанк не содержит его полностью. Строка — кнопка выбора запроса.</p>
+      <h3 style="margin-top:14px">Контекст для LLM</h3>
+      <div class="qinfo" id="ctxInfo" style="margin:0"></div>
+      <div class="ctx mono" id="ctx"></div>
+    </div>
+  </div>
+
+  <div class="card hint" style="margin-top:16px"><h3>Что попробовать</h3><ul>
+    <li><b>Размер чанка 10</b> (при любом перекрытии): recall@k 0/5 — ответы длиннее чанка «разрезаны», ни один чанк не содержит их целиком, и LLM получит обрывки. У «Фильтра» на холсте пропадает зелёное кольцо.</li>
+    <li><b>Размер 25, перекрытие 0</b>: recall@k 1/5 — ответы попадают на стыки чанков. Перекрытие 10 при том же размере: 4/5 — мысль на границе целиком попадает в соседний чанк.</li>
+    <li><b>Размер 150</b>: каждый документ — один-два чанка, recall@k 5/5, но в prompt уходит ≈ 380–520 токенов, а сам ответ занимает в них лишь несколько процентов. Сходство размывается: косинус лучшего чанка у «Фильтра» падает с 0.55 (размер 40) до 0.41.</li>
+    <li><b>top-k = 1</b>: recall@k 4/5 — у «E-4012» векторный поиск ставит эталон лишь на 3-е место, за общими абзацами про «ошибки» (куски кода «4», «0», «1», «2» почти ничего не весят). Вес BM25 0.5 ставит его на 1-е место за счёт точного токена «e-4012»; то же делает реранкер.</li>
+    <li><b>Вес BM25 = 1</b> (только ключевые слова): recall@k 3/5 — теряются «Возврат» и «Wi-Fi 5 ГГц»: в тексте «возврат средств» и «пять гигагерц», а не «вернуть деньги» и «5 ГГц». Гибрид (0.5) находит все 5.</li>
+    <li><b>Скалярное произведение</b>: границы «не выходить за абзац», размер 150, свой запрос «пылесос». При косинусе средняя длина найденных чанков ≈ 33 слова, при dot — ≈ 56: наверх выходят длинные абзацы (в том числе обзор на 81 слово), у которых просто больше вектор.</li>
+</ul></div>
+</div>
+
+<script src="lab.js?v=2"></script>
+<script>
+// CORE START
+// База знаний: документы → абзацы. Текст вымышленный.
+const DOCS = [
+  { title: "Гарантия и возврат", paras: [
+    "Компания Домотека продаёт робот-пылесос Чистик R5 через свой интернет-магазин и партнёрские магазины. На все пылесосы действует гарантия производителя. Гарантийный срок составляет двадцать четыре месяца с даты покупки, а на аккумулятор двенадцать месяцев. Для гарантийного ремонта сохраняйте чек и серийный номер с наклейки на дне корпуса.",
+    "Если пылесос не подошёл, оформите возврат средств в течение четырнадцати дней после получения. Товар должен быть чистым, в полной комплектации и в заводской коробке. Средства поступают на ту же карту, которой оплачен заказ, обычно за пять рабочих дней.",
+    "Возврат не принимается, если на корпусе есть следы падения или вскрытия, а также если пылесос убирал строительную пыль. Ошибки из-за падения или попадания воды не считаются гарантийным случаем. Обмен на другую модель возможен с доплатой разницы в стоимости.",
+    "Доставка по городу занимает один или два дня и бесплатна при заказе от пятнадцати тысяч рублей. В другие регионы заказ едет транспортной компанией от трёх до семи дней. Самовывоз из пункта выдачи бесплатный."
+  ] },
+  { title: "Уход и обслуживание", paras: [
+    "Чистик R5 убирает сухой мусор и моет пол. Контейнер для пыли вмещает четыреста миллилитров, бак для воды двести пятьдесят. После каждой уборки опустошайте контейнер и промывайте бак тёплой водой. Короткий сигнал при запуске не означает ошибку: так пылесос сообщает о начале уборки.",
+    "Фильтр HEPA чистите раз в неделю мягкой щёткой, не промывая водой. Менять фильтр нужно каждые три месяца: забитый фильтр снижает мощность всасывания и перегревает мотор.",
+    "Боковые щётки заменяйте раз в полгода, основную щётку раз в год. Намотавшиеся волосы срезайте ножом из комплекта. Датчики падения и камеру протирайте сухой салфеткой раз в две недели.",
+    "Аккумулятор держит до ста восьмидесяти минут уборки в тихом режиме и около девяноста минут в режиме турбо. Полная зарядка на базе занимает четыре часа. Если пылесос не используется больше месяца, зарядите аккумулятор наполовину и выключите кнопкой питания."
+  ] },
+  { title: "Коды ошибок", paras: [
+    "При сбое пылесос останавливается, мигает красным индикатором и называет код ошибки голосом. Код ошибки также виден в приложении Домотека Дом. Ниже перечислены основные коды ошибок и что делать в каждом случае. Если ошибка повторяется после перезагрузки, обратитесь в сервис.",
+    "E-1240: колесо застряло или пылесос завис на пороге. Перенесите его на ровный пол и проверьте, не намотались ли на колёса волосы. E-2140: не установлен бак для воды или контейнер для пыли.",
+    "E-4012: перегрев мотора из-за забитого фильтра. Выключите пылесос, дайте ему остыть тридцать минут и замените фильтр. E-4021: разряжен аккумулятор, перенесите пылесос на базу вручную.",
+    "Ошибка E-0001 означает обновление прошивки: не выключайте пылесос, пока индикатор мигает синим. Сервисный центр Домотеки работает ежедневно с девяти до двадцати одного часа."
+  ] },
+  { title: "Приложение и подписка", paras: [
+    "Приложение Домотека Дом строит карту квартиры после первой уборки. На карте можно отметить запретные зоны, например место для миски кошки, и задать порядок уборки комнат. Красный значок на карте означает, что пылесос не смог проехать в комнату.",
+    "Подписка Домотека Плюс стоит двести девяносто девять рублей в месяц. Она добавляет расширенную гарантию на тридцать шесть месяцев, бесплатную доставку расходников и приоритетную поддержку. Отменить подписку можно в любой момент в профиле приложения, деньги за оставшиеся дни не возвращаются.",
+    "Чтобы подключить пылесос к Wi-Fi, зажмите кнопку дома на три секунды, пока индикатор не замигает. Пылесос работает только с сетями два и четыре гигагерца; сети пять гигагерц не поддерживаются.",
+    "Коротко о главном для новых владельцев. Чистик R5 — робот-пылесос с влажной уборкой, картой квартиры и голосовыми подсказками. В коробке лежат база для зарядки, запасной фильтр, две боковые щётки и нож для волос. В приложении можно смотреть историю уборок, менять мощность всасывания, включать тихий режим на ночь и получать уведомления, когда пора почистить фильтр или щётки, зарядить аккумулятор или когда пылесос застрял. Там же есть раздел помощи с ответами на частые вопросы о гарантии, возврате, доставке, подписке и подключении к Wi-Fi."
+  ] }
+];
+
+// Готовые запросы: документ и эталонный фрагмент с ответом (точная подстрока документа).
+const QUERIES = [
+  { label: "Фильтр", q: "Как часто нужно менять фильтр?", doc: 1, gold: "Менять фильтр нужно каждые три месяца: забитый фильтр снижает мощность всасывания и перегревает мотор." },
+  { label: "Возврат", q: "Можно ли вернуть деньги за пылесос и в какой срок?", doc: 0, gold: "Если пылесос не подошёл, оформите возврат средств в течение четырнадцати дней после получения." },
+  { label: "E-4012", q: "Что означает ошибка E-4012?", doc: 2, gold: "E-4012: перегрев мотора из-за забитого фильтра." },
+  { label: "Зарядка", q: "Сколько минут пылесос работает от одной зарядки?", doc: 1, gold: "Аккумулятор держит до ста восьмидесяти минут уборки в тихом режиме и около девяноста минут в режиме турбо." },
+  { label: "Wi-Fi 5 ГГц", q: "Работает ли пылесос с Wi-Fi 5 ГГц?", doc: 3, gold: "Пылесос работает только с сетями два и четыре гигагерца; сети пять гигагерц не поддерживаются." }
+];
+
+const STOP = new Set(("и в во на с со по не но а из за ли для как что это то же к ко о об от до у при или если чтобы так его ее их ей ему он она оно они мы вы я ты мой моя мое мои " +
+  "быть есть был была были будет уже только также ну какой какая какое какие каком какую почему где когда можно нужно ли бы же из-за этот эта эти все всё сколько один одна одной одну одного одним").split(" "));
+
+// Словарь синонимов игрушечного эмбеддинга: основа слова → общий «смысл».
+const SYN = {
+  "возвр": "#возврат", "верну": "#возврат", "вернё": "#возврат", "верне": "#возврат",
+  "деньг": "#деньги", "средс": "#деньги", "оплат": "#деньги", "стоим": "#деньги", "рубле": "#деньги", "стоит": "#деньги",
+  "срок": "#срок", "течен": "#срок", "дней": "#срок",
+  "заряд": "#заряд", "аккум": "#заряд", "батар": "#заряд", "разря": "#заряд",
+  "минут": "#время", "часа": "#время", "часов": "#время", "време": "#время", "время": "#время", "держи": "#время",
+  "ошибк": "#ошибка", "ошибо": "#ошибка", "сбой": "#ошибка", "сбое": "#ошибка", "код": "#ошибка", "кода": "#ошибка", "коды": "#ошибка",
+  "менят": "#замена", "замен": "#замена", "смени": "#замена", "поменя": "#замена",
+  "часто": "#частота", "кажды": "#частота", "раз": "#частота",
+  "5": "#пять", "пять": "#пять", "ггц": "#ггц", "гигаг": "#ггц",
+  "wi-fi": "#сеть", "wifi": "#сеть", "вайфа": "#сеть", "сетям": "#сеть", "сети": "#сеть", "сеть": "#сеть", "роуте": "#сеть",
+  "пылес": "#пылесос", "робот": "#пылесос", "чисти": "#пылесос"
+};
+
+const normWord = w => w.toLowerCase().replace(/ё/g, "е").replace(/^[^a-zа-я0-9]+|[^a-zа-я0-9]+$/g, "");
+const isCode = t => /[a-z0-9]/.test(t);
+const stem = t => isCode(t) ? t : t.slice(0, 5);
+// Термин слова для BM25 и реранкера: основа (5 букв), коды и латиница — целиком; null — стоп-слово.
+function termOf(word) { const t = normWord(word); return t && !STOP.has(t) ? stem(t) : null; }
+const termsOf = words => words.map(termOf).filter(Boolean);
+// Признаки эмбеддинга для термина: синоним → общий смысл; код с цифрами → куски («e», «4», «0», «1», «2»).
+function featuresOf(t) {
+  if (SYN[t]) return [SYN[t]];
+  if (/\d/.test(t)) {
+    const letters = t.match(/[a-z]+/g) || [], digits = (t.match(/\d+/g) || []).join(""), out = letters.slice();
+    for (const ch of digits) out.push(ch);
+    return out;
+  }
+  return [t];
+}
+
+// Слова документов и положение эталонов (номера слов внутри документа).
+const DOCW = DOCS.map(d => { const words = [], paraOf = []; d.paras.forEach((p, pi) => p.split(/\s+/).forEach(w => { words.push(w); paraOf.push(pi); })); return { words, paraOf }; });
+const GOLD = QUERIES.map(q => {
+  const g = q.gold.split(/\s+/), W = DOCW[q.doc].words;
+  for (let s = 0; s + g.length <= W.length; s++) if (g.every((w, i) => W[s + i] === w)) return { doc: q.doc, s, e: s + g.length };
+  throw new Error("эталон не найден: " + q.label);
+});
+
+// IDF признаков эмбеддинга считается по абзацам: «модель» не зависит от того, как мы режем текст.
+const FIDF = (() => {
+  const df = new Map(); let P = 0;
+  DOCS.forEach(d => d.paras.forEach(p => { P++; new Set(termsOf(p.split(/\s+/)).flatMap(featuresOf)).forEach(f => df.set(f, (df.get(f) || 0) + 1)); }));
+  const idf = f => Math.log(1 + P / (df.get(f) || 0.5));
+  return idf;
+})();
+const CODE_W = 0.05;
+// Эмбеддинг: tf·idf по признакам, без нормализации (для косинуса делим на длину при сравнении).
+function embed(words) {
+  const v = new Map();
+  // куски кодов («e», «4», …) почти не несут смысла — у модели они с малым весом
+  termsOf(words).flatMap(featuresOf).forEach(f => v.set(f, (v.get(f) || 0) + (/^([a-z]|\d)$/.test(f) ? CODE_W : 1)));
+  v.forEach((c, f) => v.set(f, c * FIDF(f)));
+  return v;
+}
+const norm = v => { let s = 0; v.forEach(x => s += x * x); return Math.sqrt(s); };
+function dotp(a, b) { let s = 0; if (a.size > b.size) [a, b] = [b, a]; a.forEach((x, f) => { const y = b.get(f); if (y) s += x * y; }); return s; }
+
+// Нарезка: окно size слов с шагом size − overlap — по всему документу или внутри абзаца.
+function makeChunks(size, overlap, mode) {
+  const step = Math.max(1, size - overlap), chunks = [];
+  DOCW.forEach((dw, di) => {
+    const spans = [];
+    if (mode === "para") { let s = 0; for (let i = 1; i <= dw.words.length; i++) if (i === dw.words.length || dw.paraOf[i] !== dw.paraOf[s]) { spans.push([s, i]); s = i; } }
+    else spans.push([0, dw.words.length]);
+    spans.forEach(([a, b]) => {
+      for (let i = a; i < Math.max(b - overlap, a + 1); i += step) {
+        const e = Math.min(b, i + size), words = dw.words.slice(i, e);
+        chunks.push({ id: chunks.length, doc: di, s: i, e, words, terms: termsOf(words), vec: embed(words) });
+      }
+    });
+  });
+  chunks.forEach(c => { c.norm = norm(c.vec); c.termSet = new Set(c.terms); c.synSet = new Set(c.terms.map(t => SYN[t]).filter(Boolean)); });
+  // статистика BM25 по чанкам
+  const df = new Map(); chunks.forEach(c => c.termSet.forEach(t => df.set(t, (df.get(t) || 0) + 1)));
+  const avgdl = chunks.reduce((s, c) => s + c.terms.length, 0) / chunks.length;
+  return { chunks, df, avgdl, N: chunks.length };
+}
+
+function bm25(qterms, c, idx, k1 = 1.5, b = 0.75) {
+  let s = 0;
+  qterms.forEach(t => {
+    const n = idx.df.get(t) || 0; if (!n) return;
+    const f = c.terms.filter(x => x === t).length; if (!f) return;
+    const idf = Math.log(1 + (idx.N - n + 0.5) / (n + 0.5));
+    s += idf * f * (k1 + 1) / (f + k1 * (1 - b + b * c.terms.length / idx.avgdl));
+  });
+  return s;
+}
+// «Реранкер»: доля слов запроса, найденных в чанке (основа или её синоним; коды — только точно).
+function rerankScore(qterms, c) {
+  if (!qterms.length) return 0;
+  return qterms.filter(t => c.termSet.has(t) || (SYN[t] && c.synSet.has(SYN[t]))).length / qterms.length;
+}
+
+// opts: { k, thr, metric: "cos"|"dot", alpha, rerank, ncand }
+function search(query, idx, opts) {
+  const qw = query.split(/\s+/).filter(Boolean), qv = embed(qw), qn = norm(qv) || 1, qterms = [...new Set(termsOf(qw))];
+  const rows = idx.chunks.map(c => { const d = dotp(qv, c.vec); return { c, dot: d, cos: c.norm ? d / (qn * c.norm) : 0, bm: bm25(qterms, c, idx) }; });
+  const maxDot = Math.max(1e-12, ...rows.map(r => r.dot)), maxBm = Math.max(0, ...rows.map(r => r.bm));
+  rows.forEach(r => {
+    r.vec = opts.metric === "dot" ? r.dot / maxDot : r.cos;
+    r.bmn = maxBm > 0 ? r.bm / maxBm : 0;
+    r.score = opts.alpha * r.bmn + (1 - opts.alpha) * r.vec;
+    r.rr = rerankScore(qterms, r.c);
+  });
+  const ranked = rows.slice().sort((a, b) => b.score - a.score || a.c.id - b.c.id);
+  const passed = ranked.filter(r => r.score >= opts.thr - 1e-9 && r.score > 0);
+  let top;
+  if (opts.rerank) top = passed.slice(0, opts.ncand).sort((a, b) => b.rr - a.rr || b.score - a.score).slice(0, opts.k);
+  else top = passed.slice(0, opts.k);
+  return { ranked, passed, top, qterms, qv, qn };
+}
+
+// Сколько эталонного фрагмента лежит внутри чанка (1 — целиком).
+function goldCover(c, g) {
+  if (!g || c.doc !== g.doc) return 0;
+  return Math.max(0, Math.min(c.e, g.e) - Math.max(c.s, g.s)) / (g.e - g.s);
+}
+// Оценка по всем готовым запросам: место эталона в выдаче, лучшее покрытие одним чанком.
+function evaluate(idx, opts) {
+  return QUERIES.map((q, qi) => {
+    const g = GOLD[qi], res = search(q.q, idx, opts);
+    const cover = Math.max(...idx.chunks.map(c => goldCover(c, g)));
+    const rank = res.top.findIndex(r => goldCover(r.c, g) >= 1) + 1;
+    const rankAll = res.ranked.findIndex(r => goldCover(r.c, g) >= 1) + 1;
+    const ctxWords = res.top.reduce((s, r) => s + r.c.words.length, 0);
+    return { rank, rankAll, cover, ctxWords, hit: rank > 0, top: res.top };
+  });
+}
+const tokens = words => Math.round(words * 1.3);
+
+// PCA по единичным векторам чанков (через матрицу Грама n×n); запрос проецируется на те же оси.
+function pca(idx) {
+  const feats = new Map(); idx.chunks.forEach(c => c.vec.forEach((_, f) => { if (!feats.has(f)) feats.set(f, feats.size); }));
+  const n = idx.chunks.length, F = feats.size, X = idx.chunks.map(c => { const r = new Float64Array(F); c.vec.forEach((x, f) => r[feats.get(f)] = x / (c.norm || 1)); return r; });
+  const mean = new Float64Array(F); X.forEach(r => r.forEach((x, j) => mean[j] += x / n));
+  X.forEach(r => { for (let j = 0; j < F; j++) r[j] -= mean[j]; });
+  const G = X.map(a => X.map(b => { let s = 0; for (let j = 0; j < F; j++) s += a[j] * b[j]; return s; }));
+  const us = [], lams = [];
+  for (let c = 0; c < 2; c++) {
+    let u = Array.from({ length: n }, (_, i) => Math.cos(i * 0.7 + 1 + c * 3)), lam = 0;
+    for (let it = 0; it < 120; it++) {
+      const w = G.map(row => row.reduce((s, x, j) => s + x * u[j], 0));
+      us.forEach(p => { const s = p.reduce((a, x, i) => a + x * w[i], 0); for (let i = 0; i < n; i++) w[i] -= s * p[i]; });
+      const nr = Math.hypot(...w); if (nr < 1e-12) break;
+      u = w.map(x => x / nr); lam = nr;
+    }
+    us.push(u); lams.push(lam);
+  }
+  // оси в пространстве признаков: pc = Xᵀu / √λ
+  const pcs = us.map((u, c) => { const p = new Float64Array(F), sl = Math.sqrt(lams[c]) || 1; X.forEach((r, i) => { for (let j = 0; j < F; j++) p[j] += r[j] * u[i] / sl; }); return p; });
+  // знак осей фиксируем, чтобы картинка не «прыгала»: первый чанк — слева и снизу
+  const xy = X.map(r => pcs.map(p => { let s = 0; for (let j = 0; j < F; j++) s += r[j] * p[j]; return s; }));
+  [0, 1].forEach(c => { if (xy.length && xy[0][c] > 0) { xy.forEach(v => v[c] = -v[c]); pcs[c] = pcs[c].map(x => -x); } });
+  const projectQuery = (qv, qn) => pcs.map(p => { let s = 0; feats.forEach((j, f) => { s += ((qv.get(f) || 0) / qn - mean[j]) * p[j]; }); return s; });
+  return { xy, projectQuery };
+}
+// CORE END
+
+// ---------------- интерфейс ----------------
+const DCOL = ["c-a", "c-b", "c-c", "c-d"];
+let qIndex = 0, idx = null, proj = null, res = null, evals = null, qxy = null, picked = -1, lastS = null, chunkKey = "";
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+const size = Lab.slider("size", () => refresh(), v => v);
+const overlap = Lab.slider("overlap", () => refresh(), v => v);
+const kS = Lab.slider("k", () => refresh(), v => v);
+const thr = Lab.slider("thr", () => refresh(), v => v.toFixed(2));
+const alpha = Lab.slider("alpha", () => refresh(), v => v.toFixed(1));
+const ncand = Lab.slider("ncand", () => refresh(), v => v);
+const plane = Lab.canvas($("plane"), 0.66, draw);
+
+$("queries").innerHTML = QUERIES.map((q, i) => `<button data-q="${i}">${esc(q.label)}</button>`).join("");
+$("legend").innerHTML = DOCS.map((d, i) => `<span><i style="background:var(--${DCOL[i]})"></i>${esc(d.title)}</span>`).join("") +
+  `<span><i style="background:transparent;border:2px solid var(--c-ok)"></i>чанк с ответом целиком</span><span>◆ запрос, линии — top-k</span>`;
+
+function opts() {
+  return { k: kS.value, thr: thr.value, metric: $("metric").value, alpha: alpha.value, rerank: $("rerank").checked, ncand: ncand.value };
+}
+function currentQuery() { return qIndex >= 0 ? QUERIES[qIndex].q : $("qtext").value.trim(); }
+
+function refresh() {
+  const ov = Math.min(overlap.value, Math.floor(size.value / 2));
+  document.querySelector('output[for="overlap"]').textContent = ov < overlap.value ? `${ov} (≤ половины размера)` : ov;
+  const key = [size.value, ov, $("mode").value].join("|");
+  if (key !== chunkKey) { chunkKey = key; idx = makeChunks(size.value, ov, $("mode").value); proj = pca(idx); picked = -1; }
+  const o = opts(), q = currentQuery();
+  $("ncand").disabled = !o.rerank;
+  $("metricNote").textContent = o.metric === "dot" ? "оценка = a·b / max: длинный чанк набирает больше" : "cos = a·b / (‖a‖·‖b‖): длина чанка не важна";
+  res = q ? search(q, idx, o) : null;
+  qxy = res ? proj.projectQuery(res.qv, res.qn) : null;
+  evals = evaluate(idx, o);
+  document.querySelectorAll("#queries button").forEach((b, i) => b.classList.toggle("on", i === qIndex));
+  renderStats(o); renderHits(); renderRecall(); renderContext();
+  plane.redraw();
+}
+
+function renderStats(o) {
+  const n = idx.chunks.length, avg = idx.chunks.reduce((s, c) => s + c.words.length, 0) / n;
+  $("sChunks").textContent = n;
+  $("sLen").textContent = avg.toFixed(1) + " слов";
+  const words = res ? res.top.reduce((s, r) => s + r.c.words.length, 0) : 0;
+  $("sCtx").textContent = res ? `≈ ${tokens(words)} ток.` : "—";
+  $("sTopLen").textContent = res && res.top.length ? (words / res.top.length).toFixed(1) + " слов" : "—";
+  const hits = evals.filter(e => e.hit).length;
+  $("sRec").innerHTML = `<span class="${hits === 5 ? "ok" : hits <= 2 ? "bad" : ""}">${hits}/5</span>`;
+  $("sMrr").textContent = (evals.reduce((s, e) => s + (e.rank ? 1 / e.rank : 0), 0) / 5).toFixed(2);
+  const g = qIndex >= 0 ? GOLD[qIndex] : null;
+  let info = "";
+  if (!res) info = "Введите запрос или выберите готовый.";
+  else {
+    info = `Термины запроса: <b>${esc(res.qterms.join(", ") || "—")}</b>. Прошли порог: <b>${res.passed.length}</b> из ${n}.`;
+    if (g) {
+      const e = evals[qIndex];
+      info += e.cover < 1 ? ` Эталон <span class="bad">разрезан</span>: в одном чанке не больше ${Math.round(e.cover * 100)}% ответа.`
+        : e.hit ? ` Эталон — на <span class="ok">${e.rank}-м месте</span>.`
+        : ` Эталон <span class="bad">не попал в выдачу</span> (в общем рейтинге — ${e.rankAll}-й${res.passed.length < e.rankAll ? ", ниже порога" : ""}).`;
+    } else info += " Для своего запроса эталона нет.";
+  }
+  $("qinfo").innerHTML = info;
+}
+
+// Текст чанка: слова запроса подсвечены, слова эталонного фрагмента подчёркнуты.
+function chunkHtml(c, qterms, g) {
+  const qs = new Set(qterms), qsyn = new Set(qterms.map(t => SYN[t]).filter(Boolean));
+  return c.words.map((w, i) => {
+    const t = termOf(w), pos = c.s + i;
+    let h = esc(w);
+    if (t && (qs.has(t) || (SYN[t] && qsyn.has(SYN[t])))) h = `<mark>${h}</mark>`;
+    if (g && c.doc === g.doc && pos >= g.s && pos < g.e) h = `<span class="g">${h}</span>`;
+    return h;
+  }).join(" ");
+}
+
+function renderHits() {
+  const box = $("hits");
+  if (!res) { box.innerHTML = `<p class="empty">Нет запроса.</p>`; return; }
+  if (!res.top.length) { box.innerHTML = `<p class="empty">Ничего не прошло порог ${thr.value.toFixed(2)} — LLM получит пустой контекст и должна ответить «не знаю».</p>`; return; }
+  const g = qIndex >= 0 ? GOLD[qIndex] : null, o = opts();
+  box.innerHTML = res.top.map((r, i) => {
+    const cov = goldCover(r.c, g), cls = cov >= 1 ? "gold" : cov > 0 ? "part" : "";
+    const tag = cov >= 1 ? `<span class="tag ok">✓ ответ целиком</span>` : cov > 0 ? `<span class="tag part">часть ответа ${Math.round(cov * 100)}%</span>` : "";
+    const vecLbl = o.metric === "dot" ? `dot/max ${r.vec.toFixed(2)} (dot ${r.dot.toFixed(1)})` : `косинус ${r.cos.toFixed(2)}`;
+    return `<div class="hit ${cls}"><div class="hh"><b>#${i + 1}</b><span class="src">${esc(DOCS[r.c.doc].title)} · слова ${r.c.s + 1}–${r.c.e} · ${r.c.words.length} сл.</span>${tag}<span class="tot">${r.score.toFixed(2)}</span></div>
+      <div class="sc">${vecLbl} · BM25/max ${r.bmn.toFixed(2)}${o.rerank ? ` · реранкер ${r.rr.toFixed(2)}` : ""}</div>
+      <div class="tx">${chunkHtml(r.c, res.qterms, g)}</div></div>`;
+  }).join("");
+}
+
+function renderRecall() {
+  $("recBody").innerHTML = QUERIES.map((q, i) => {
+    const e = evals[i];
+    const where = e.cover < 1 ? `разрезан (макс. ${Math.round(e.cover * 100)}%)` : e.hit ? `#${e.rank}` : `вне top-k (#${e.rankAll})`;
+    return `<tr data-q="${i}" class="${i === qIndex ? "cur" : ""}"><td>${esc(q.label)}</td><td>${where}</td><td class="n ${e.hit ? "ok" : "bad"}">${e.hit ? "✓" : "✗"}</td></tr>`;
+  }).join("");
+}
+
+function renderContext() {
+  if (!res || !res.top.length) { $("ctx").textContent = "(пусто)"; $("ctxInfo").textContent = ""; return; }
+  const words = res.top.reduce((s, r) => s + r.c.words.length, 0);
+  let info = `${res.top.length} чанк(а), ${words} слов ≈ <b>${tokens(words)} токенов</b> (слова × 1.3).`;
+  if (qIndex >= 0) {
+    const g = GOLD[qIndex], gl = g.e - g.s, has = res.top.some(r => goldCover(r.c, g) >= 1);
+    info += has ? ` Сам ответ — ${gl} слов, это <b>${Math.round(100 * gl / words)}%</b> контекста.` : ` <span class="bad">Ответа в контексте нет</span> — модель его не «вспомнит».`;
+  }
+  $("ctxInfo").innerHTML = info;
+  $("ctx").textContent = res.top.map((r, i) => `[${i + 1}] ${DOCS[r.c.doc].title}\n${r.c.words.join(" ")}`).join("\n\n");
+}
+
+function draw(ctx, w, h) {
+  ctx.clearRect(0, 0, w, h);
+  if (!proj || !proj.xy.length) return;
+  const pts = proj.xy.concat(qxy ? [qxy] : []);
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const pad = 22, sx = Lab.frame(x0, x1 === x0 ? x0 + 1 : x1, pad, w - pad), sy = Lab.frame(y0, y1 === y0 ? y0 + 1 : y1, h - pad, pad);
+  lastS = [sx, sy];
+  ctx.strokeStyle = Lab.color("grid"); ctx.lineWidth = 1; ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
+  ctx.fillStyle = Lab.color("muted"); ctx.font = "11px system-ui, sans-serif"; ctx.textAlign = "left";
+  ctx.fillText("PC1 →", w - 44, h - 6); ctx.fillText("PC2 ↑", 6, 14);
+  const g = qIndex >= 0 ? GOLD[qIndex] : null, topIds = res ? res.top.map(r => r.c.id) : [];
+  const maxLen = Math.max(...idx.chunks.map(c => c.words.length));
+  if (qxy) {
+    ctx.strokeStyle = Lab.color("text"); ctx.globalAlpha = .5; ctx.lineWidth = 1.2;
+    topIds.forEach(id => { const [x, y] = proj.xy[id]; ctx.beginPath(); ctx.moveTo(sx(qxy[0]), sy(qxy[1])); ctx.lineTo(sx(x), sy(y)); ctx.stroke(); });
+    ctx.globalAlpha = 1;
+  }
+  idx.chunks.forEach((c, i) => {
+    const [x, y] = proj.xy[i], r = 2.5 + 4.5 * Math.sqrt(c.words.length / maxLen), inTop = topIds.includes(i);
+    ctx.globalAlpha = res && !inTop ? 0.55 : 1;
+    Lab.dot(ctx, sx(x), sy(y), r, Lab.color(DCOL[c.doc]), inTop || i === picked ? Lab.color("text") : null);
+    ctx.globalAlpha = 1;
+    if (goldCover(c, g) >= 1) { ctx.strokeStyle = Lab.color("c-ok"); ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(sx(x), sy(y), r + 4, 0, 7); ctx.stroke(); }
+  });
+  ctx.font = "bold 12px system-ui, sans-serif"; ctx.fillStyle = Lab.color("text");
+  topIds.forEach((id, k) => { const [x, y] = proj.xy[id]; ctx.fillText(String(k + 1), sx(x) + 7, sy(y) - 6); });
+  if (qxy) {
+    const X = sx(qxy[0]), Y = sy(qxy[1]);
+    ctx.beginPath(); ctx.moveTo(X, Y - 8); ctx.lineTo(X + 8, Y); ctx.lineTo(X, Y + 8); ctx.lineTo(X - 8, Y); ctx.closePath();
+    ctx.fillStyle = Lab.color("text"); ctx.fill(); ctx.strokeStyle = Lab.color("panel"); ctx.lineWidth = 1.5; ctx.stroke();
+  }
+}
+
+function showPeek() {
+  if (picked < 0) { $("peek").textContent = "Кликните по точке, чтобы прочитать чанк."; return; }
+  const c = idx.chunks[picked], r = res && res.ranked.find(x => x.c.id === picked), pos = res ? res.ranked.indexOf(r) + 1 : 0;
+  $("peek").innerHTML = `<b>${esc(DOCS[c.doc].title)}, слова ${c.s + 1}–${c.e}</b>${r ? ` · место в рейтинге ${pos} · оценка ${r.score.toFixed(2)}` : ""}<br>` +
+    chunkHtml(c, res ? res.qterms : [], qIndex >= 0 ? GOLD[qIndex] : null).replace(/class="g"/g, 'class="g" style="text-decoration:underline"');
+}
+
+$("plane").addEventListener("pointerdown", ev => {
+  if (!lastS) return;
+  const p = Lab.pointer(ev.currentTarget, ev), [sx, sy] = lastS;
+  let best = -1, bd = 20 * 20;
+  proj.xy.forEach(([x, y], i) => { const d = (sx(x) - p.x) ** 2 + (sy(y) - p.y) ** 2; if (d < bd) { bd = d; best = i; } });
+  picked = best === picked ? -1 : best;
+  showPeek(); plane.redraw();
+});
+$("queries").addEventListener("click", e => { const b = e.target.closest("[data-q]"); if (b) { qIndex = +b.dataset.q; $("qtext").value = ""; refresh(); showPeek(); } });
+$("recBody").addEventListener("click", e => { const tr = e.target.closest("[data-q]"); if (tr) { qIndex = +tr.dataset.q; $("qtext").value = ""; refresh(); showPeek(); } });
+$("qtext").addEventListener("input", () => { qIndex = $("qtext").value.trim() ? -1 : 0; refresh(); showPeek(); });
+["mode", "metric", "rerank"].forEach(id => $(id).onchange = () => { refresh(); showPeek(); });
+refresh();
+</script>
+</body>
+</html>
