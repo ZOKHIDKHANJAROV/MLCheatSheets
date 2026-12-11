@@ -282,6 +282,7 @@ if p_value < 0.05:
         print("Модель 1 значимо лучше")
     else:
         print("Модель 2 значимо лучше")</code></pre>
+    <p><strong>Осторожно:</strong> фолды CV зависимы (обучающие части пересекаются), поэтому обычный парный t-тест недооценивает дисперсию и даёт завышенную уверенность (слишком малое p-value). Используйте поправку Надо–Бенджио (corrected resampled t-test) на повторённой CV (например, <code>RepeatedKFold</code>) или тест 5×2 CV.</p>
   </div>
 
   <div class="block">
@@ -367,7 +368,12 @@ print(res)</code></pre>
     <pre><code>from scipy.stats import kstest, shapiro
 
 # Тест Колмогорова-Смирнова
-ks_stat, p_value = kstest(data, 'norm')
+# kstest(data, 'norm') сравнивает с N(0, 1)! Передаём параметры
+# (или стандартизуем данные: (data - mean) / std).
+# При параметрах, оценённых по тем же данным, KS-тест консервативен —
+# для нормальности лучше Шапиро–Уилк или тест Лиллиефорса (statsmodels.stats.diagnostic.lilliefors)
+from scipy.stats import norm
+ks_stat, p_value = kstest(data, norm(loc=data.mean(), scale=data.std(ddof=1)).cdf)
 
 # Тест Шапиро-Уилка (лучше для малых выборок)
 sw_stat, p_value = shapiro(data)
@@ -375,9 +381,9 @@ sw_stat, p_value = shapiro(data)
 print(f"p-value: {p_value:.4f}")
 
 if p_value > 0.05:
-    print("Данные нормально распределены")
+    print("Нет оснований отвергнуть нормальность (это не доказательство нормальности)")
 else:
-    print("Данные НЕ нормально распределены")</code></pre>
+    print("Нормальность отвергается")</code></pre>
   </div>
 
   <div class="block">
@@ -523,9 +529,10 @@ print(f"Требуемый размер: {required_n:.0f}")</code></pre>
     <p><strong>p-value не говорит о размере эффекта!</strong></p>
     
     <h3>Размеры эффекта (Effect Size)</h3>
-    <pre><code>from scipy.stats import cohen_d
+    <pre><code>import numpy as np
 
-# Cohen's d для t-теста
+# Cohen's d для t-теста (в scipy готовой функции нет — считаем вручную:
+# разность средних / объединённое стандартное отклонение)
 def cohens_d(group1, group2):
     n1, n2 = len(group1), len(group2)
     var1, var2 = group1.var(ddof=1), group2.var(ddof=1)

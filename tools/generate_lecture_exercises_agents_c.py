@@ -113,14 +113,27 @@ def data_mcp(rng):
     methods = ["tools/list", "tools/call", "resources/list", "resources/read", "prompts/list", "prompts/get",
                "tools/call", "tools/call"]
 
-    def respond(req_ts, rid, outcome, direction):
+    # форма result зависит от метода (как в спецификации MCP); на разбор лога она не влияет
+    results = {
+        "tools/list": {"tools": [{"name": "search", "description": "Поиск по базе",
+                                  "inputSchema": {"type": "object", "properties": {"q": {"type": "string"}}}}]},
+        "tools/call": {"content": [{"type": "text", "text": "..."}], "isError": False},
+        "resources/list": {"resources": [{"uri": "file:///docs/readme.md", "name": "readme.md"}]},
+        "resources/read": {"contents": [{"uri": "file:///docs/readme.md", "mimeType": "text/markdown", "text": "..."}]},
+        "prompts/list": {"prompts": [{"name": "summary", "description": "Краткое резюме"}]},
+        "prompts/get": {"messages": [{"role": "user", "content": {"type": "text", "text": "..."}}]},
+        "ping": {},
+        "roots/list": {"roots": [{"uri": "file:///work/project", "name": "project"}]},
+        "sampling/createMessage": {"role": "assistant", "content": {"type": "text", "text": "..."}, "model": "demo-model"},
+    }
+
+    def respond(req_ts, rid, outcome, direction, method):
         """Ответ на запрос: outcome — ok / error / late / none."""
         if outcome == "none":
             return
-        if outcome == "ok":
-            lat, body = int(rng.integers(20, 1800)), {"result": {"content": [{"type": "text", "text": "..."}]}}
-        elif outcome == "late":
-            lat, body = int(rng.integers(5200, 9000)), {"result": {"content": []}}
+        if outcome in ("ok", "late"):
+            lat = int(rng.integers(20, 1800)) if outcome == "ok" else int(rng.integers(5200, 9000))
+            body = {"result": results[method]}
         else:
             code = int(rng.choice([-32601, -32602, -32603]))
             lat, body = int(rng.integers(20, 600)), {"error": {"code": code, "message": "ошибка обработки"}}
@@ -143,14 +156,14 @@ def data_mcp(rng):
         if params:
             msg["params"] = params
         add(ts, "C->S", msg)
-        respond(ts, rid, outcome, "S->C")
+        respond(ts, rid, outcome, "S->C", method)
 
     # запросы сервера клиенту: id снова начинаются с 1 — коллизия номеров с запросами клиента
     s_out = list(rng.permutation(["ok", "error", "none"]))
     for rid, (method, outcome) in enumerate(zip(["ping", "roots/list", "sampling/createMessage"], s_out), start=1):
         sts = int(rng.integers(700, ts))
         add(sts, "S->C", {"jsonrpc": "2.0", "id": rid, "method": method})
-        respond(sts, rid, outcome, "C->S")
+        respond(sts, rid, outcome, "C->S", method)
 
     # уведомления сервера и «сирота» — ответ на запрос, которого в логе нет
     for _ in range(3):

@@ -1307,7 +1307,7 @@ function pathProject(pathIndex) {
   const list = DATA.projects.map((p, i) => [p, i]).filter(([p]) => p.path === pathIndex);
   if (!list.length) return "";
   return `<h2>🏗 Итоговый проект пути</h2><div class="cards">${list.map(([p, i]) =>
-    `<a class="card" href="#/j/${i}">${state.projDone[p.id] ? "✅ " : ""}<b>${esc(p.title)}</b><div class="meta">Соберите всё изученное в одном решении — от сырых данных до прогноза</div></a>`).join("")}</div>`;
+    `<a class="card" href="#/j/${i}">${state.projDone[p.id] ? "✅ " : ""}<b>${esc(p.title)}</b><div class="meta">${esc(p.summary || "Соберите всё изученное в одном решении")}</div></a>`).join("")}</div>`;
 }
 
 function viewProject(i) {
@@ -1976,8 +1976,8 @@ function loadTestFile(f) {
     .catch(e => { delete testCache[f]; throw e; });
   return testCache[f];
 }
-function testInfo(kind, id) {       // что за тест: название, число вопросов, куда вернуться
-  if (kind === "t" && TESTS[id]) return { title: `Мини-тест: ${title(id)}`, n: TESTS[id].n, back: `#/t/${encodeURIComponent(id)}`, backLabel: "К шпаргалке", files: [id] };
+function testInfo(kind, id, ctx) {  // что за тест: название, число вопросов, куда вернуться (с контекстом пути)
+  if (kind === "t" && TESTS[id]) return { title: `Мини-тест: ${title(id)}`, n: TESTS[id].n, back: `#/t/${encodeURIComponent(id)}${ctx ? "?ctx=" + ctx : ""}`, backLabel: "К шпаргалке", files: [id] };
   const [pi, si] = String(id).split(".").map(Number), files = kind === "s" ? stageFiles(pi, si) : [];
   if (kind === "s" && files.length) {
     return { title: `Тест этапа: ${DATA.paths[pi].stages[si].title}`, n: Math.min(TEST_Q, files.reduce((a, f) => a + TESTS[f].n, 0)), back: `#/p/${pi}`, backLabel: "К этапу", files };
@@ -2038,7 +2038,7 @@ function finishTest(z) {
 }
 
 function viewTest(kind, id, ctx) {
-  const info = testInfo(kind, id);
+  const info = testInfo(kind, id, ctx);
   if (!info) return `<div class="page"><p class="empty">Такого теста нет. <a href="#/z">К списку тестов</a></p></div>`;
   const z = quiz && quiz.kind === kind && quiz.id === id ? quiz : null;
   if (z && z.loading) return `<div class="page"><p class="empty">Загружаю вопросы…</p></div>`;
@@ -2131,7 +2131,7 @@ document.addEventListener("click", e => {
   else if (z.dataset.zpick !== undefined) zPick(+z.dataset.zpick);
   else if (z.hasAttribute("data-zanswer")) zAnswer();
   else if (z.hasAttribute("data-znext")) zNext();
-  else if (z.hasAttribute("data-zquit")) { const back = (testInfo(quiz.kind, quiz.id) || {}).back; quiz = null; location.hash = back || "#/z"; }
+  else if (z.hasAttribute("data-zquit")) { const back = (testInfo(quiz.kind, quiz.id, quiz.ctx) || {}).back; quiz = null; location.hash = back || "#/z"; }
   else if (z.hasAttribute("data-zreview")) {
     const weak = [...new Set(quiz.items.filter(i => !i.ok).map(i => i.f))];
     weak.forEach(f => { state.review[f] = { step: 0, due: Date.now() - 1000 }; });   // отметку «Изучено» не трогаем

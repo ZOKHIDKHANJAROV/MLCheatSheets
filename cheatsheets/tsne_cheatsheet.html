@@ -273,7 +273,7 @@ plt.show()
       <tr><td><code>n_components</code></td><td>Размерность выхода</td><td>2 или 3</td></tr>
       <tr><td><code>perplexity</code></td><td>Баланс локал./глоб.</td><td>5-50</td></tr>
       <tr><td><code>learning_rate</code></td><td>Скорость оптимизации</td><td>10-1000</td></tr>
-      <tr><td><code>n_iter</code></td><td>Итераций оптимизации</td><td>250-5000</td></tr>
+      <tr><td><code>max_iter</code></td><td>Итераций оптимизации (бывш. <code>n_iter</code>)</td><td>250-5000</td></tr>
       <tr><td><code>metric</code></td><td>Метрика расстояния</td><td>'euclidean'</td></tr>
       <tr><td><code>early_exaggeration</code></td><td>Усиление на старте</td><td>12.0</td></tr>
     </table>
@@ -312,9 +312,11 @@ plt.tight_layout()
 plt.show()
 
 # Рекомендации:
-# - Малые данные (<100): perplexity=5-10
+# - perplexity должна быть заметно меньше числа объектов
+#   (sklearn требует perplexity &lt; n_samples)
+# - Малые данные (&lt;100): perplexity=5-10
 # - Средние (100-1000): perplexity=30
-# - Большие (>1000): perplexity=50-100</code></pre>
+# - Большие (&gt;1000): можно 50-100</code></pre>
   </div>
 
   <div class="block">
@@ -389,12 +391,13 @@ plt.show()
 
   <div class="block">
     <h2>🔷 8. Learning rate и iterations</h2>
-    <pre><code># Увеличить n_iter для лучшей сходимости
+    <pre><code># Увеличить max_iter для лучшей сходимости
+# (в sklearn ≥ 1.5 n_iter переименован в max_iter, в 1.9 n_iter → TypeError)
 tsne = TSNE(
     n_components=2,
     perplexity=30,
-    n_iter=1000,  # больше итераций
-    learning_rate=200,  # автоподбор: n/early_exaggeration
+    max_iter=1000,  # больше итераций
+    learning_rate=200,  # 'auto' (по умолчанию): max(n / early_exaggeration / 4, 50)
     random_state=42
 )
 
@@ -407,7 +410,7 @@ learning_rate = len(X) / 12
 tsne = TSNE(learning_rate=learning_rate)
 
 # Если визуализация плохая:
-# 1. Увеличить n_iter (до 5000)
+# 1. Увеличить max_iter (до 5000)
 # 2. Изменить perplexity
 # 3. Попробовать другой random_state</code></pre>
   </div>
@@ -581,12 +584,14 @@ pipeline = Pipeline([
 X_tsne = pipeline.fit_transform(X)
 
 # 3. Меньше итераций для быстрого просмотра
-tsne_fast = TSNE(n_iter=250, learning_rate='auto')
+tsne_fast = TSNE(max_iter=250, learning_rate='auto')
 
-# 4. Использовать MulticoreTSNE
-# pip install MulticoreTSNE
-from MulticoreTSNE import MulticoreTSNE as TSNE_multi
-tsne = TSNE_multi(n_jobs=4)  # 4 ядра</code></pre>
+# 4. Использовать openTSNE (FFT-ускорение, многопоточность, transform новых точек)
+# MulticoreTSNE больше не поддерживается
+# pip install openTSNE
+from openTSNE import TSNE as OpenTSNE
+emb = OpenTSNE(n_jobs=4).fit(X)  # 4 ядра
+X_new_emb = emb.transform(X_new)</code></pre>
   </div>
 
   <div class="block">
@@ -635,7 +640,7 @@ tsne = TSNE_multi(n_jobs=4)  # 4 ядра</code></pre>
       <li>[ ] Масштабировать данные (StandardScaler)</li>
       <li>[ ] Применить PCA если >50 признаков</li>
       <li>[ ] Попробовать разные perplexity (5, 30, 50)</li>
-      <li>[ ] Увеличить n_iter если результат плохой</li>
+      <li>[ ] Увеличить max_iter если результат плохой</li>
       <li>[ ] Использовать несколько random_state</li>
       <li>[ ] Визуализировать с цветами по классам</li>
       <li>[ ] НЕ использовать для ML моделей</li>
@@ -654,7 +659,7 @@ tsne = TSNE_multi(n_jobs=4)  # 4 ядра</code></pre>
       <li><a href="https://scikit-learn.org/stable/modules/generated/sklearn.manifold.TSNE.html" target="_blank">📚 Sklearn документация</a></li>
       <li><a href="https://distill.pub/2016/misread-tsne/" target="_blank">📖 How to Use t-SNE Effectively</a></li>
       <li><a href="https://lvdmaaten.github.io/tsne/" target="_blank">🌐 Официальный сайт t-SNE</a></li>
-      <li><a href="https://github.com/DmitryUlyanov/Multicore-TSNE" target="_blank">⚡ MulticoreTSNE (ускорение)</a></li>
+      <li><a href="https://github.com/pavlin-policar/openTSNE" target="_blank">⚡ openTSNE (ускорение)</a></li>
       <li><a href="https://www.youtube.com/watch?v=NEaUSP4YerM" target="_blank">🎥 Visualizing Data using t-SNE (talk)</a></li>
       <li><a href="https://arxiv.org/abs/1802.03426" target="_blank">📄 Understanding UMAP (альтернатива)</a></li>
     </ul>

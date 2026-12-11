@@ -462,7 +462,7 @@ if len(set(labels_clustered)) > 1:
       <tr><td><strong>Число кластеров</strong></td><td>Нужно задать</td><td>Находит сам</td></tr>
       <tr><td><strong>Форма кластеров</strong></td><td>Сферическая</td><td>Произвольная</td></tr>
       <tr><td><strong>Выбросы</strong></td><td>Включает в кластеры</td><td>Помечает как шум</td></tr>
-      <tr><td><strong>Скорость</strong></td><td>Быстро (O(n))</td><td>Медленнее (O(n²))</td></tr>
+      <tr><td><strong>Скорость</strong></td><td>Быстро (O(n·K·d) на итерацию)</td><td>С индексом обычно ~O(n log n), в худшем случае O(n²)</td></tr>
       <tr><td><strong>Параметры</strong></td><td>K</td><td>eps, min_samples</td></tr>
     </table>
   </div>
@@ -578,16 +578,16 @@ data = pd.DataFrame({
     'longitude': [...]
 })
 
-# Масштабировать
-from sklearn.preprocessing import StandardScaler
-scaler = StandardScaler()
-coords_scaled = scaler.fit_transform(data[['latitude', 'longitude']])
+# Координаты НЕ стандартизируем: переводим в радианы и считаем
+# расстояние по поверхности Земли (haversine)
+import numpy as np
+coords_rad = np.radians(data[['latitude', 'longitude']].to_numpy())
 
-# DBSCAN с подобранными параметрами
-# eps в радианах Земли (примерно)
-# 0.01 ≈ 1.1 км
-dbscan = DBSCAN(eps=0.01, min_samples=10)
-data['cluster'] = dbscan.fit_predict(coords_scaled)
+# eps задаётся в радианах: километры / радиус Земли (6371 км)
+eps_km = 1.0
+dbscan = DBSCAN(eps=eps_km / 6371, min_samples=10,
+                metric='haversine', algorithm='ball_tree')
+data['cluster'] = dbscan.fit_predict(coords_rad)
 
 # Визуализация на карте
 import folium

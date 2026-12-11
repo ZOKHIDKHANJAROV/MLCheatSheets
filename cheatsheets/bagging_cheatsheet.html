@@ -230,8 +230,9 @@
       <li>Создать B bootstrap-выборок из исходных данных</li>
       <li>Обучить базовый алгоритм на каждой выборке</li>
       <li>Для регрессии: усреднить предсказания всех моделей</li>
-      <li>Для классификации: выбрать класс по мажоритарному голосованию</li>
+      <li>Для классификации: мажоритарное голосование или усреднение вероятностей</li>
     </ol>
+    <p><strong>В sklearn</strong>: <code>BaggingClassifier</code> усредняет <code>predict_proba</code> базовых моделей (мягкое голосование), если они её поддерживают; иначе — доли голосов (жёсткое голосование).</p>
     <p><strong>Bootstrap-выборка</strong>: выбираем N объектов из N с возвращением. В среднем 63.2% уникальных объектов попадают в каждую выборку.</p>
   </div>
 
@@ -414,19 +415,33 @@ bagging_svm = BaggingClassifier(
 
   <div class="block">
     <h2>🔷 9. Feature Bagging (Случайные подпространства)</h2>
-    <p>Вариант бэггинга, где мы также сэмплируем признаки:</p>
-    <pre><code># Бэггинг по признакам
-feature_bagging = BaggingClassifier(
+    <p>Варианты бэггинга, где сэмплируются признаки:</p>
+    <ul>
+      <li><strong>Random Subspaces</strong>: все объекты без бутстрепа, у каждой модели — случайное подмножество признаков</li>
+      <li><strong>Random Patches</strong>: случайные подмножества и объектов, и признаков</li>
+    </ul>
+    <pre><code># Случайные подпространства (Random Subspaces)
+random_subspaces = BaggingClassifier(
     estimator=DecisionTreeClassifier(),
     n_estimators=100,
     max_samples=1.0,           # Все объекты
-    max_features=0.5,          # Только 50% признаков
-    bootstrap=True,
-    bootstrap_features=True,   # Сэмплировать признаки!
+    bootstrap=False,           # Без бутстрепа объектов
+    max_features=0.5,          # 50% признаков на модель
+    bootstrap_features=False,  # Признаки без возвращения
     random_state=42
 )
 
-feature_bagging.fit(X_train, y_train)
+random_subspaces.fit(X_train, y_train)
+
+# Случайные патчи (Random Patches): сэмплируем и строки, и признаки
+random_patches = BaggingClassifier(
+    estimator=DecisionTreeClassifier(),
+    n_estimators=100,
+    max_samples=0.7,           # Подвыборка объектов
+    bootstrap=True,
+    max_features=0.5,          # Подвыборка признаков
+    random_state=42
+)
 
 # Полезно при большом числе признаков
 # или когда признаки коррелированы</code></pre>
@@ -503,7 +518,6 @@ rf = RandomForestClassifier(
           <li>Высокая дисперсия предсказаний</li>
           <li>Нестабильная базовая модель (деревья)</li>
           <li>Небольшой датасет</li>
-          <li>Нужна простая интерпретация ансамбля</li>
           <li>Хотите использовать не деревья (kNN, SVM, нейросети)</li>
         </ul>
       </div>

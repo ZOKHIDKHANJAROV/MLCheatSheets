@@ -95,7 +95,8 @@ print(f"Найдено аномалий: {len(anomalies)}")</code></pre>
 <pre><code># Если знаем примерную долю аномалий
 iso = IsolationForest(contamination=0.05)  # 5%
 
-# Автоопределение (по умолчанию)
+# По умолчанию: 'auto' — НЕ оценка доли аномалий, а фиксированный
+# порог из статьи: offset_ = -0.5 (аномалия, если оценка аномальности &gt; 0.5)
 iso = IsolationForest(contamination='auto')
 
 # Попробовать разные значения
@@ -179,8 +180,10 @@ cm = confusion_matrix(y_true, y_pred)
 print(cm)
 
 # Precision/Recall для аномалий
+# Метки: 1 = аномалия (y_true выше: 1 = норма), -scores: больше = аномальнее
 from sklearn.metrics import precision_recall_curve
-precision, recall, _ = precision_recall_curve(y_true, -scores)
+y_anom = 1 - y_true
+precision, recall, _ = precision_recall_curve(y_anom, -scores)
 
 plt.plot(recall, precision)
 plt.xlabel('Recall')
@@ -190,19 +193,17 @@ plt.show()</code></pre>
 </div>
 <div class="block">
 <h2>🔷 8. Нормализация данных</h2>
-<pre><code>from sklearn.preprocessing import StandardScaler
-
-# ВАЖНО: масштабировать данные!
-scaler = StandardScaler()
-X_scaled = scaler.fit_transform(X)
-
-# Затем Isolation Forest
+<pre><code># Масштабирование НЕ обязательно:
+# порог разбиения выбирается равномерно в [min, max] признака,
+# поэтому IF инвариантен к линейному масштабированию признаков
+# (StandardScaler / MinMaxScaler результат не меняют)
 iso = IsolationForest(random_state=42)
-predictions = iso.fit_predict(X_scaled)
+predictions = iso.fit_predict(X)
 
-# Почему важно:
-# IF чувствителен к масштабу признаков
-# Признаки с большим диапазоном доминируют</code></pre>
+# А вот нелинейные монотонные преобразования
+# (log, ранги) меняют результат: сжимают хвосты
+X_log = np.log1p(X_skewed)   # для признаков с тяжёлым хвостом
+predictions_log = iso.fit_predict(X_log)</code></pre>
 </div>
 <div class="block">
 <h2>🔷 9. Online detection</h2>
@@ -254,7 +255,7 @@ predictions, scores = check_new_data(new_data)</code></pre>
 <div class="block">
 <h2>🔷 11. Чек-лист</h2>
 <ul>
-<li>[ ] Масштабировать данные (StandardScaler)</li>
+<li>[ ] Масштабирование не нужно; при тяжёлых хвостах — подумать о log-преобразовании</li>
 <li>[ ] Выбрать contamination (если известно)</li>
 <li>[ ] Обучить на нормальных данных</li>
 <li>[ ] Проверить на тестовых данных</li>

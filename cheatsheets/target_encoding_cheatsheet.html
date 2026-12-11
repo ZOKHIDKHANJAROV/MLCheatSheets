@@ -302,7 +302,9 @@ X_train['category_encoded'] = cv_target_encode(
 
 import category_encoders as ce
 
-# Target Encoder с встроенной защитой
+# ce.TargetEncoder: только сглаживание, БЕЗ out-of-fold!
+# fit_transform на train кодирует объект статистиками,
+# в которые входит его собственная метка → утечка таргета
 encoder = ce.TargetEncoder(
     cols=['category'],  # колонки для encoding
     smoothing=1.0,      # сглаживание
@@ -314,6 +316,13 @@ X_train_encoded = encoder.fit_transform(X_train, y_train)
 
 # Применение к test
 X_test_encoded = encoder.transform(X_test)
+
+# Встроенный cross-fitting есть в sklearn (≥ 1.3):
+from sklearn.preprocessing import TargetEncoder
+te_sk = TargetEncoder(smooth='auto', cv=5)
+X_train_te = te_sk.fit_transform(X_train[['category']], y_train)  # out-of-fold
+X_test_te = te_sk.transform(X_test[['category']])  # кодировки по всему train
+# Важно: fit(X).transform(X) ≠ fit_transform(X) — на train только fit_transform
 
 # С кросс-валидацией
 from sklearn.model_selection import cross_val_score
@@ -381,7 +390,7 @@ high_card_cols = [col for col in categorical_cols
 
 from sklearn.preprocessing import OneHotEncoder
 
-ohe = OneHotEncoder(sparse=False, handle_unknown='ignore')
+ohe = OneHotEncoder(sparse_output=False, handle_unknown='ignore')
 te = ce.TargetEncoder(cols=high_card_cols)
 
 X_ohe = ohe.fit_transform(X_train[low_card_cols])

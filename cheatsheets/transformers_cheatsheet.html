@@ -303,7 +303,7 @@ training_args = TrainingArguments(
     logging_dir='./logs',
     learning_rate=2e-5,
     save_strategy="epoch",
-    evaluation_strategy="epoch"
+    eval_strategy="epoch"   # в transformers &lt; 4.41: evaluation_strategy
 )
 
 trainer = Trainer(
@@ -377,16 +377,16 @@ print(result[0]['generated_text'])
 
   <div class="block">
     <h2>🔷 10. Vision Transformer (ViT)</h2>
-    <pre><code>from transformers import ViTForImageClassification, ViTFeatureExtractor
+    <pre><code>from transformers import ViTForImageClassification, ViTImageProcessor
 
 model = ViTForImageClassification.from_pretrained('google/vit-base-patch16-224')
-feature_extractor = ViTFeatureExtractor.from_pretrained('google/vit-base-patch16-224')
+processor = ViTImageProcessor.from_pretrained('google/vit-base-patch16-224')
 
 # Обработка изображения
 from PIL import Image
 image = Image.open('cat.jpg')
 
-inputs = feature_extractor(images=image, return_tensors="pt")
+inputs = processor(images=image, return_tensors="pt")
 outputs = model(**inputs)
 logits = outputs.logits
 

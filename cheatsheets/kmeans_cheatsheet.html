@@ -311,11 +311,11 @@ sample_scores = silhouette_samples(X_scaled, labels)
 
 # Визуализация
 import numpy as np
+y_lower = 0
 for i in range(kmeans.n_clusters):
     cluster_scores = sample_scores[labels == i]
     cluster_scores.sort()
     
-    y_lower = i * len(cluster_scores)
     y_upper = y_lower + len(cluster_scores)
     
     plt.fill_betweenx(
@@ -323,6 +323,7 @@ for i in range(kmeans.n_clusters):
         0, cluster_scores,
         alpha=0.7
     )
+    y_lower = y_upper + 10   # отступ между кластерами
 
 plt.axvline(x=score, color="red", linestyle="--")
 plt.xlabel("Silhouette coefficient")

@@ -382,7 +382,8 @@ plt.show()
 # Выбор метрики:
 # - euclidean: общий случай
 # - cosine: text embeddings, sparse data
-# - manhattan: категориальные признаки
+# - manhattan: устойчивее к отдельным большим отклонениям, высокая размерность
+# - hamming / jaccard / dice: бинарные и one-hot (категориальные) признаки
 # - correlation: временные ряды</code></pre>
   </div>
 
@@ -480,10 +481,10 @@ plt.show()</code></pre>
 
   <div class="block">
     <h2>🔷 10. Ускорение для больших данных</h2>
-    <pre><code># Параметрические UMAP (для очень больших данных)
+    <pre><code># Параметрический UMAP: эмбеддинг задаёт обучаемая нейросеть-энкодер
 from umap.parametric_umap import ParametricUMAP
 
-# Требует TensorFlow/PyTorch
+# Требует TensorFlow (pip install umap-learn[parametric_umap])
 parametric_reducer = ParametricUMAP(
     n_components=2,
     random_state=42
@@ -492,9 +493,9 @@ parametric_reducer = ParametricUMAP(
 embedding = parametric_reducer.fit_transform(X_scaled)
 
 # Преимущества:
-# - Быстрее для больших данных
-# - Обучает нейросеть
-# - Можно применять к новым данным очень быстро
+# - Обучаемый энкодер (можно сохранить, дообучить, встроить в сеть)
+# - Очень быстрый transform новых данных (один прямой проход)
+# Обучение при этом обычно НЕ быстрее обычного UMAP
 
 # Или использовать sampling
 sample_size = 10000
@@ -571,7 +572,7 @@ new_embedding = reducer_loaded.transform(X_new)
         <ul>
           <li>Интерпретация расстояний</li>
           <li>Точные измерения</li>
-          <li>Малые данные (<100 точек)</li>
+          <li>Малые данные (&lt;100 точек)</li>
           <li>Нужна воспроизводимость между запусками</li>
         </ul>
       </div>

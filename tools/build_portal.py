@@ -110,6 +110,14 @@ def first_heading(md_text, fallback):
     return match.group(1).strip() if match else fallback
 
 
+def project_summary(md, limit=110):
+    """Первое предложение задания из README проекта (без разметки) — подпись карточки."""
+    body = re.sub(r"\A\s*# .*\n", "", md).strip().split("\n\n")[0]
+    text = re.sub(r"[*`]", "", " ".join(body.split()))
+    first = re.split(r"(?<=[.!?])\s", text)[0]
+    return first if len(first) <= limit else first[:limit].rsplit(" ", 1)[0].rstrip(",;:—– ") + "…"
+
+
 def parse_projects():
     """projects/<имя>/: project.json (метрика, пороги, номер пути) + README.md (задание)."""
     projects = []
@@ -122,6 +130,7 @@ def parse_projects():
             "metric": cfg["metric"], "higher": cfg["higher_is_better"], "thresholds": cfg["thresholds"],
             "files": sorted(p.name for p in folder.iterdir() if p.is_file() and p.name not in hidden and p.name != "project.json"),
             "readme": (folder / "README.md").read_text(encoding="utf-8"),
+            "summary": project_summary((folder / "README.md").read_text(encoding="utf-8")),
         })
     return projects
 

@@ -233,8 +233,8 @@ X_scaled = scaler.fit_transform(X_train)
 model = SVC(
     kernel='rbf',
     C=1.0,
-    gamma='scale',
-    random_state=42
+    gamma='scale'
+    # random_state влияет только при probability=True (внутренняя CV калибровки)
 )
 
 model.fit(X_scaled, y_train)
@@ -366,7 +366,9 @@ print(probas)  # Вероятности для каждого класса
 
 # Для бинарной классификации
 decision = svm.decision_function(X_test_scaled)
-# Расстояние до гиперплоскости</code></pre>
+# Ненормированное значение w·x + b (знак = класс, модуль = уверенность)
+# Геометрическое расстояние до гиперплоскости = значение / ‖w‖
+# (для линейного ядра: decision / np.linalg.norm(svm.coef_))</code></pre>
   </div>
 
   <div class="block">
@@ -375,11 +377,11 @@ decision = svm.decision_function(X_test_scaled)
       <div class="good">
         <h3>✅ Хорошо</h3>
         <ul>
-          <li>Малый/средний размер данных (< 10K)</li>
+          <li>Малый/средний размер данных (&lt; 10K)</li>
           <li>Высокая размерность</li>
           <li>Нелинейные границы (с RBF)</li>
           <li>Бинарная классификация</li>
-          <li>Нужна устойчивость к выбросам</li>
+          <li>Есть немного выбросов (мягкий зазор с малым C их терпит; при большом C SVM к ним чувствителен)</li>
         </ul>
       </div>
       <div class="bad">

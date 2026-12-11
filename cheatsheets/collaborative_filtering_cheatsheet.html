@@ -472,7 +472,9 @@ algo.fit(trainset)</code></pre>
     <pre><code>from surprise import SVD
 from surprise.model_selection import GridSearchCV
 
-# SVD (Singular Value Decomposition)
+# SVD в Surprise — НЕ классическое сингулярное разложение, а факторизация
+# в духе Funk SVD: r̂ = μ + b_u + b_i + p_u·q_i, обучается SGD
+# только по известным рейтингам (пропуски не заполняются)
 algo = SVD(
     n_factors=100,     # количество латентных факторов
     n_epochs=20,       # эпох обучения
@@ -528,12 +530,14 @@ nmf.fit(trainset)
 user_factors = nmf.pu  # user factors
 item_factors = nmf.qi  # item factors
 
-# Предсказание вручную
-user_inner_id = trainset.to_inner_uid(user_id)
-item_inner_id = trainset.to_inner_iid(item_id)
+# Предсказание вручную (при biased=True: μ + b_u + b_i + p_u·q_i)
+u = trainset.to_inner_uid(user_id)
+i = trainset.to_inner_iid(item_id)
 
-predicted = (user_factors[user_inner_id] @ 
-             item_factors[item_inner_id].T)
+predicted = (trainset.global_mean      # глобальное среднее μ
+             + nmf.bu[u] + nmf.bi[i]   # смещения пользователя и товара
+             + user_factors[u] @ item_factors[i])
+# (algo.predict дополнительно обрезает прогноз до шкалы рейтингов)
 print(f"Manual prediction: {predicted:.2f}")</code></pre>
   </div>
 
@@ -556,27 +560,28 @@ model = implicit.als.AlternatingLeastSquares(
     iterations=15
 )
 
-# Обучение (транспонируем для implicit)
-model.fit(user_items.T)
+# Обучение (implicit ≥ 0.5: матрица user × item, без транспонирования)
+model.fit(user_items)
 
 # Рекомендации для пользователя
 user_id = 0
-recommendations = model.recommend(
-    user_id, 
+ids, scores = model.recommend(
+    user_id,
     user_items[user_id],
     N=10,  # топ-10
     filter_already_liked_items=True
 )
 
-for item_id, score in recommendations:
+for item_id, score in zip(ids, scores):
     print(f"Item {item_id}: score {score:.3f}")
 
-# Похожие товары
-similar_items = model.similar_items(item_id, N=10)
+# Похожие товары (тоже возвращает ids, scores)
+sim_ids, sim_scores = model.similar_items(ids[0], N=10)
 
-# BM25 для текстовых данных
-model = implicit.bm25.BM25Recommender(K1=100, B=0.8)
-model.fit(user_items.T)</code></pre>
+# BM25Recommender — item-item рекомендатель (соседи по товарам)
+# с BM25-взвешиванием взаимодействий
+model = implicit.nearest_neighbours.BM25Recommender(K=50, K1=100, B=0.8)
+model.fit(user_items)</code></pre>
   </div>
 
   <div class="block">
